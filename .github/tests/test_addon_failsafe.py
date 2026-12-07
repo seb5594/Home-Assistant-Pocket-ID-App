@@ -120,7 +120,7 @@ def test_manifest_options_translations_arches_and_official_pngs():
         assert data.startswith(b"\x89PNG\r\n\x1a\n")
         assert data[16:24] == (512).to_bytes(4, "big") * 2
     dockerfile = (APP / "Dockerfile").read_text(encoding="utf-8")
-    assert "ghcr.io/seb5594/home-assistant-base:3.24" in dockerfile
+    assert "ghcr.io/seb5594/home-assistant-base:3.25" in dockerfile
     assert "TARGETARCH" in dockerfile and "TARGETVARIANT" in dockerfile
     assert "UPSTREAM_IMAGE_DIGEST" in dockerfile
     assert "distroless" not in dockerfile.lower()
