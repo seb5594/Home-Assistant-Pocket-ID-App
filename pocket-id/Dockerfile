@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-ARG BUILD_FROM=ghcr.io/seb5594/home-assistant-base:3.24
+ARG BUILD_FROM=ghcr.io/seb5594/home-assistant-base:3.25
 ARG BUILD_VERSION=3.0.0-dev.20261207.2
 ARG VITE_PLUS_IMAGE=ghcr.io/voidzero-dev/vite-plus:1.7.0@sha256:dcdbe5282b3c2087fec3f5e38272b8e04939f1ef5c565b8bfec0cbfb66f238ae
 ARG UPSTREAM_TAG=next
@@ -13,7 +13,7 @@ ARG BUILD_TAGS=
 
 # Pocket ID's own toolchain image is used only for the frontend builder. The shipped app image
 # remains based on the user's Alpine Home Assistant base image below.
-FROM --platform=$BUILDPLATFORM alpine:3.24 AS upstream-source
+FROM --platform=$BUILDPLATFORM alpine:3.25 AS upstream-source
 ARG UPSTREAM_REF
 SHELL ["/bin/ash", "-o", "pipefail", "-c"]
 RUN apk add --no-cache ca-certificates git \
@@ -42,7 +42,7 @@ RUN --mount=type=cache,target=/app/frontend/node_modules/.vite,uid=1000,gid=1000
     --mount=type=cache,target=/app/frontend/.svelte-kit,uid=1000,gid=1000 \
     BUILD_OUTPUT_PATH=dist vp -C frontend run build
 
-FROM --platform=$BUILDPLATFORM alpine:3.24 AS backend-builder
+FROM --platform=$BUILDPLATFORM alpine:3.25 AS backend-builder
 ARG GO_VERSION
 ARG GO_SHA256_AMD64
 ARG GO_SHA256_ARM64
