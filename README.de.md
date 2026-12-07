@@ -2,7 +2,7 @@
 
 [![Stage: Experimental](https://img.shields.io/badge/Stage-Experimental-orange?style=for-the-badge)](https://github.com/seb5594/Home-Assistant-Pocket-ID-App)
 [![Architekturen](https://img.shields.io/badge/Arch-amd64%20%7C%20aarch64%20%7C%20armv7%20%7C%20armhf%20%7C%20i386-blue?style=for-the-badge)](https://github.com/seb5594/Home-Assistant-Pocket-ID-App)
-[![Lizenz: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-green?style=for-the-badge)](LICENSE)
+[![Lizenz: MIT](https://img.shields.io/badge/License-MIT-green?style=for-the-badge)](LICENSE)
 
 Diese experimentelle Home-Assistant-App baut Pocket ID aus einem festgehaltenen Upstream-Quellstand auf Sebastians Alpine-Home-Assistant-Basisimage. Sie unterstützt amd64, aarch64, armv7, armhf und i386. Pocket ID läuft ohne Root-Rechte; die Daten liegen im von Supervisor verwalteten Konfigurations-Mount.
 
