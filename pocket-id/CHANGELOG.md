@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.0.0-dev.20261207.1
+
+- Published the tested multi-architecture GHCR image through the Supervisor `image` setting.
+- Matched the registry tag to the Home Assistant app version so installs and upgrades pull the prebuilt image.
+
 ## 3.0.0-dev.20261207
 
 - Initial experimental Home Assistant app implementation for the Pocket ID v3 development track.

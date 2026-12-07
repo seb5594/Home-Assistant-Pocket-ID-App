@@ -82,7 +82,8 @@ def test_manifest_options_translations_arches_and_official_pngs():
     build = yaml.safe_load((APP / "build.yaml").read_text(encoding="utf-8"))
     expected = {"amd64", "aarch64", "armv7", "armhf", "i386"}
     assert config["stage"] == "experimental"
-    assert config["version"] == "3.0.0-dev.20261207"
+    assert config["version"] == "3.0.0-dev.20261207.1"
+    assert config["image"] == "ghcr.io/seb5594/hass-pocket-id-app"
     assert config["options"]["auto_migrate_from_v2"] is True
     assert set(config["arch"]) == expected
     assert set(build["build_from"]) == expected
