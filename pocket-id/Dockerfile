@@ -13,20 +13,25 @@ ARG BUILD_TAGS=
 
 # Pocket ID's own toolchain image is used only for the frontend builder. The shipped app image
 # remains based on the user's Alpine Home Assistant base image below.
+FROM --platform=$BUILDPLATFORM alpine:3.24 AS upstream-source
+ARG UPSTREAM_REF
+SHELL ["/bin/ash", "-o", "pipefail", "-c"]
+RUN apk add --no-cache ca-certificates git \
+    && git init /src \
+    && git -C /src remote add origin https://github.com/pocket-id/pocket-id.git \
+    && git -C /src fetch --depth 1 origin "${UPSTREAM_REF}" \
+    && git -C /src checkout --detach FETCH_HEAD \
+    && test "$(git -C /src rev-parse HEAD)" = "${UPSTREAM_REF}" \
+    && mkdir -p /src-export \
+    && git -C /src archive HEAD | tar -x -C /src-export
+
 FROM --platform=$BUILDPLATFORM ${VITE_PLUS_IMAGE} AS frontend-builder
 ENV CI=true
 WORKDIR /app
-
-COPY --chown=vp:vp package.json pnpm-workspace.yaml pnpm-lock.yaml .node-version ./
-COPY --chown=vp:vp frontend/package.json ./frontend/package.json
-COPY --chown=vp:vp packages/tests/package.json ./packages/tests/package.json
-COPY --chown=vp:vp packages/email-templates/package.json ./packages/email-templates/package.json
-COPY --chown=vp:vp packages/ui/package.json ./packages/ui/package.json
+COPY --from=upstream-source --chown=vp:vp /src-export/ /app/
 RUN --mount=type=cache,id=pocket-id-pnpm,target=/home/vp/.local/share/pnpm/store,sharing=locked,uid=1000,gid=1000 \
     vp -C frontend install --frozen-lockfile --prefer-offline
 
-COPY --chown=vp:vp packages/ui ./packages/ui/
-COPY --chown=vp:vp frontend ./frontend/
 COPY --chown=vp:vp frontend-patches/patch-footer.cjs /tmp/patch-footer.cjs
 COPY --chown=vp:vp frontend-patches/BrandFooter.svelte /tmp/BrandFooter.svelte
 RUN node /tmp/patch-footer.cjs \
@@ -45,11 +50,9 @@ ARG TARGETOS=linux
 ARG TARGETARCH
 ARG TARGETVARIANT
 ARG BUILD_TAGS
-ARG UPSTREAM_REF
-ARG UPSTREAM_VERSION
 WORKDIR /src
 SHELL ["/bin/ash", "-o", "pipefail", "-c"]
-RUN apk add --no-cache ca-certificates curl git tar
+RUN apk add --no-cache ca-certificates curl tar
 RUN set -eux; \
     case "$(uname -m)" in \
       x86_64) go_arch=amd64; go_sha="${GO_SHA256_AMD64}" ;; \
@@ -63,11 +66,7 @@ RUN set -eux; \
 ENV PATH="/usr/local/go/bin:${PATH}"
 ENV CGO_ENABLED=0
 
-RUN git init /src/pocket-id \
-    && git -C /src/pocket-id remote add origin https://github.com/pocket-id/pocket-id.git \
-    && git -C /src/pocket-id fetch --depth 1 origin "${UPSTREAM_REF}" \
-    && git -C /src/pocket-id checkout --detach FETCH_HEAD \
-    && test "$(git -C /src/pocket-id rev-parse HEAD)" = "${UPSTREAM_REF}"
+COPY --from=upstream-source /src-export/ /src/pocket-id/
 WORKDIR /src/pocket-id
 WORKDIR /src/pocket-id/backend
 COPY --from=frontend-builder /app/frontend/dist ./frontend/dist
