@@ -58,7 +58,7 @@ configuration:
         description: Password for an encrypted Supervisor backup. Leave empty for unencrypted backups.
       source_version:
         name: Source Pocket ID server version
-        description: Exact server version from the old add-on logs, not the add-on version. Enter it if the backup does not identify it, so an unsafe database downgrade can be blocked (for example v2.19.3).
+        description: Required for a safe import. Exact server version from the old add-on logs, not the add-on version (for example v2.19.3). It is checked before extraction; without a valid compatible version, the backup and app data remain unchanged.
       restore_snapshot:
         name: Restore snapshot
         description: Optional exact folder name under /config/pocket-id/.snapshots. Previous data remains in quarantine before switching.

@@ -10,6 +10,14 @@ OPTIONS_FILE="/data/options.json"
 MIGRATED_OPTIONS_FILE="${RUN_DIR}/migrated-options.json"
 NORMALIZED_OPTIONS_FILE="${RUN_DIR}/normalized-options.json"
 SECRET_DIR="${RUN_DIR}/secrets"
+BOOTSTRAP_STEP="Preparing directories"
+bootstrap_error() {
+    local status=$?
+    trap - ERR
+    bashio::log.error "Bootstrap failed during ${BOOTSTRAP_STEP} (exit code ${status}); see the preceding log entry for details."
+    exit "${status}"
+}
+trap bootstrap_error ERR
 mkdir -p "${RUN_DIR}" "${CONFIG_DIR}"
 if [[ -L "${CONFIG_DIR}" || -L "${DATA_DIR}" ]]; then
     bashio::log.fatal "Pocket ID data path must not be a symlink: ${DATA_DIR}"
@@ -18,6 +26,8 @@ fi
 
 # Remove obsolete saved options before starting. The Supervisor otherwise keeps warning
 # about fields removed from the form; custom values are transferred to custom_env_vars.
+BOOTSTRAP_STEP="Normalizing app options"
+bashio::log.info "Checking and normalizing saved app options."
 python3 /usr/local/bin/pocket-id-options.py \
     --options "${OPTIONS_FILE}" \
     --runtime-options "${NORMALIZED_OPTIONS_FILE}"
@@ -28,6 +38,8 @@ fi
 # Restore explicitly before migration so this path can never merge data sets.
 RESTORE_SNAPSHOT="$(bashio::config 'migration.restore_snapshot' '')"
 if [[ -n "${RESTORE_SNAPSHOT}" ]]; then
+    BOOTSTRAP_STEP="Restoring selected snapshot"
+    bashio::log.info "Restoring selected Pocket ID snapshot before startup."
     python3 /usr/local/bin/pocket-id-restore.py \
         --data-dir "${DATA_DIR}" \
         --selection "${RESTORE_SNAPSHOT}" \
@@ -37,6 +49,8 @@ fi
 # Import only on the first start when explicitly enabled. Once the app creates its data folder,
 # later starts never attempt a legacy import over that folder.
 if [[ "$(bashio::config 'migration.import_backup' 'true')" == "true" && ! -e "${DATA_DIR}" ]]; then
+    BOOTSTRAP_STEP="Importing legacy Pocket ID backup"
+    bashio::log.info "Checking the selected legacy Pocket ID backup before first startup."
     MIGRATION_BACKUP_PASSWORD="$(bashio::config 'migration.backup_password' '')"
     export MIGRATION_BACKUP_PASSWORD
     python3 /usr/local/bin/pocket-id-migrate.py \
@@ -45,13 +59,21 @@ if [[ "$(bashio::config 'migration.import_backup' 'true')" == "true" && ! -e "${
         --selected "$(bashio::config 'migration.backup_file' '')" \
         --options "${OPTIONS_FILE}" \
         --source-server-version "$(bashio::config 'migration.source_version' '')" \
+        --upstream-version "$(cat /app/upstream-version)" \
         --runtime-options "${MIGRATED_OPTIONS_FILE}"
     unset MIGRATION_BACKUP_PASSWORD
+    bashio::log.info "Legacy backup import step completed."
+elif [[ "$(bashio::config 'migration.import_backup' 'true')" != "true" && ! -e "${DATA_DIR}" ]]; then
+    bashio::log.info "Legacy backup migration is disabled; preparing a fresh Pocket ID installation."
+elif [[ -e "${DATA_DIR}" ]]; then
+    bashio::log.info "Existing Pocket ID app data found; legacy backup import will not overwrite it."
 fi
 
 # If data import completed but Supervisor could not persist the options on that start,
 # retry the idempotent settings step from the original read-only backup before startup.
 if [[ -f "${DATA_DIR}/.migration-source.json" && ! -f "${DATA_DIR}/.migration-options-applied.json" ]]; then
+    BOOTSTRAP_STEP="Recovering legacy app settings"
+    bashio::log.info "Retrying the idempotent legacy settings migration from the original backup."
     MIGRATION_BACKUP_PASSWORD="$(bashio::config 'migration.backup_password' '')"
     export MIGRATION_BACKUP_PASSWORD
     python3 /usr/local/bin/pocket-id-migrate.py \
@@ -68,6 +90,8 @@ fi
 
 # Never start an older or unverifiable Pocket ID server against migrated database data.
 if [[ -f "${DATA_DIR}/.migration-source.json" ]]; then
+    BOOTSTRAP_STEP="Checking migrated database compatibility"
+    bashio::log.info "Checking whether the bundled Pocket ID server can safely open the migrated database."
     UPSTREAM_VERSION="$(cat /app/upstream-version)"
     python3 /usr/local/bin/pocket-id-migrate.py \
         --check-compatibility \
@@ -116,10 +140,12 @@ if [[ -s "${VERSION_MARKER}" ]]; then
 fi
 if [[ -n "${PREVIOUS_VERSION}" && "${PREVIOUS_VERSION}" != "${CURRENT_VERSION}" ]]; then
     if [[ -f "${DATA_DIR}/pocket-id.db" || -f "${DATA_DIR}/francis.db" ]]; then
+        BOOTSTRAP_STEP="Creating pre-upgrade snapshot"
         bashio::log.info "Creating verified snapshot before upgrade ${PREVIOUS_VERSION} -> ${CURRENT_VERSION}."
         python3 /usr/local/bin/pocket-id-snapshot.py --data-dir "${DATA_DIR}" --reason "upgrade_${PREVIOUS_VERSION}_to_${CURRENT_VERSION}"
     fi
 elif [[ -z "${PREVIOUS_VERSION}" && ( -f "${DATA_DIR}/pocket-id.db" || -f "${DATA_DIR}/francis.db" ) ]]; then
+    BOOTSTRAP_STEP="Creating initial snapshot"
     python3 /usr/local/bin/pocket-id-snapshot.py --data-dir "${DATA_DIR}" --reason "initial_${CURRENT_VERSION}"
 fi
 
@@ -149,9 +175,12 @@ if find "${DATA_DIR}" -type l -print -quit | grep -q .; then
     bashio::log.fatal "Pocket ID data contains a symlink; refusing recursive ownership changes."
     exit 1
 fi
+BOOTSTRAP_STEP="Setting ownership and permissions"
+bashio::log.info "Setting app data ownership; large upload directories may take a while."
 chown -R "${PUID}:${PGID}" "${DATA_DIR}" "${SECRET_DIR}"
 chmod 0750 "${DATA_DIR}"
 find "${SECRET_DIR}" -type f -exec chmod 0400 {} \;
 printf '%s' "${CURRENT_VERSION}" > "${VERSION_MARKER}"
 chmod 0640 "${VERSION_MARKER}"
+BOOTSTRAP_STEP="Preparing Pocket ID environment"
 bashio::log.info "Pocket ID data prepared at ${DATA_DIR}; runtime user is ${PUID}:${PGID}."

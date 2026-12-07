@@ -89,7 +89,7 @@ def test_manifest_options_translations_arches_and_official_pngs():
     build = yaml.safe_load((APP / "build.yaml").read_text(encoding="utf-8"))
     expected = {"amd64", "aarch64", "armv7", "armhf", "i386"}
     assert config["stage"] == "experimental"
-    assert config["version"] == "3.0.0-dev.20261207.3"
+    assert config["version"] == "3.0.0-dev.20261207.4"
     assert config["image"] == "ghcr.io/seb5594/hass-pocket-id-app"
     assert not config.get("hassio_api", False)
     assert set(config["options"]) == {
@@ -358,7 +358,7 @@ def test_secret_alias_conflicts_fail_closed():
         ]}, "/config/pocket-id")
 
 
-def test_encrypted_supervisor_backup_migrates_database_uploads_key_and_keeps_source(tmp_path: Path):
+def test_encrypted_supervisor_backup_migrates_database_uploads_key_and_keeps_source(tmp_path: Path, capsys):
     db_path, francis_path = tmp_path / "legacy.db", tmp_path / "francis.db"
     db_bytes = make_db(db_path)
     francis_bytes = make_db(francis_path, "francis")
@@ -378,6 +378,11 @@ def test_encrypted_supervisor_backup_migrates_database_uploads_key_and_keeps_sou
     assert (target / "uploads" / "avatar.png").read_bytes() == b"avatar"
     assert (target / ".encryption_key").read_bytes() == b"legacy-secret"
     assert json.loads((target / ".migration-source.json").read_text())["backup"] == backup.name
+    migration_log = capsys.readouterr().err
+    assert "Opening the Pocket ID add-on archive" in migration_log
+    assert "Archive scan complete" in migration_log
+    assert "Checking SQLite integrity for pocket-id.db" in migration_log
+    assert "Backup data import completed successfully" in migration_log
 
 
 def test_v2_options_are_read_from_backup_and_secret_reference_is_preserved(tmp_path: Path):
@@ -607,6 +612,42 @@ def test_legacy_migration_always_blocks_older_upstream(tmp_path: Path):
         migration.ensure_compatible_upgrade(data, "unknown", source_server_version="v2.19.3")
 
 
+def test_migration_preflight_requires_source_version_and_blocks_older_build_before_import():
+    with pytest.raises(migration.MigrationError, match="No backup data was imported"):
+        migration.ensure_compatible_versions("", "v3.0.0-rc.1")
+    migration.ensure_compatible_versions("v2.19.3", "v3.0.0-rc.1")
+    with pytest.raises(migration.MigrationError, match="newer than this upstream build"):
+        migration.ensure_compatible_versions("v2.19.3", "v2.19.2-next")
+
+
+@pytest.mark.parametrize(
+    ("source_version", "upstream_version", "error"),
+    [
+        ("", "v3.0.0-rc.1", "No backup data was imported"),
+        ("v2.19.3", "v2.19.2-next", "newer than this upstream build"),
+    ],
+)
+def test_migration_cli_preflights_version_before_extracting_backup(
+    tmp_path: Path, monkeypatch, source_version: str, upstream_version: str, error: str
+):
+    backup = make_supervisor_backup(tmp_path / "backup", {"data/pocket-id.db": b"not extracted"})
+    backup_before = backup.read_bytes()
+    target = tmp_path / "app" / "pocket-id"
+    target.parent.mkdir()
+    options = tmp_path / "options.json"
+    options.write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(migration.sys, "argv", [
+        "pocket-id-migrate.py", "--backup-dir", str(backup.parent), "--target", str(target),
+        "--selected", backup.name, "--options", str(options), "--source-server-version", source_version,
+        "--upstream-version", upstream_version,
+    ])
+
+    with pytest.raises(migration.MigrationError, match=error):
+        migration.main()
+    assert not target.exists()
+    assert backup.read_bytes() == backup_before
+
+
 def test_snapshot_is_online_verified_retained_and_restore_is_atomic(tmp_path: Path):
     data = tmp_path / "config" / "pocket-id"
     data.mkdir(parents=True)
@@ -670,6 +711,9 @@ def test_rootless_bootstrap_and_service_order_are_explicit_and_fail_safe():
     assert "PUID and PGID must be non-root numeric IDs" in bootstrap
     assert "pocket-id-migrate.py" in bootstrap and "pocket-id-snapshot.py" in bootstrap
     assert "migration.import_backup" in bootstrap
+    assert "Bootstrap failed during" in bootstrap
+    assert "large upload directories may take a while" in bootstrap
+    assert "--upstream-version" in bootstrap
     assert '! -e "${DATA_DIR}"' in bootstrap
     assert bootstrap.index("pocket-id-migrate.py") < bootstrap.index('mkdir -p "' + dollar + '{DATA_DIR}"')
     assert bootstrap.index("pocket-id-snapshot.py") < bootstrap.index("printf")

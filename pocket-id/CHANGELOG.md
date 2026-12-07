@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.0.0-dev.20261207.4
+
+- Added immediate, secret-safe progress logs for backup discovery, archive extraction, SQLite verification, settings migration, and ownership updates.
+- Check the source Pocket ID server version and bundled server compatibility before importing any backup data.
+- Report migration stage and periodic byte/page progress so large backups no longer look silently stalled.
+
 ## 3.0.0-dev.20261207.3
 
 - Added a Migration switch to enable or skip importing a legacy Pocket ID add-on backup.
