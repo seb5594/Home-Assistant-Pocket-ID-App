@@ -8,7 +8,7 @@
   "major_version": "3",
   "stage": "experimental",
   "experimental_branch": "main",
-  "base_image": "ghcr.io/seb5594/home-assistant-base:3.24",
+  "base_image": "ghcr.io/seb5594/home-assistant-base:3.25",
   "apk_version_policy": "repository",
   "architectures": [
     "amd64",
@@ -18,11 +18,11 @@
     "i386"
   ],
   "base_images": {
-    "amd64": "ghcr.io/seb5594/home-assistant-base:3.24",
-    "aarch64": "ghcr.io/seb5594/home-assistant-base:3.24",
-    "armv7": "ghcr.io/seb5594/home-assistant-base:3.24",
-    "armhf": "ghcr.io/seb5594/home-assistant-base:3.24",
-    "i386": "ghcr.io/seb5594/home-assistant-base:3.24"
+    "amd64": "ghcr.io/seb5594/home-assistant-base:3.25",
+    "aarch64": "ghcr.io/seb5594/home-assistant-base:3.25",
+    "armv7": "ghcr.io/seb5594/home-assistant-base:3.25",
+    "armhf": "ghcr.io/seb5594/home-assistant-base:3.25",
+    "i386": "ghcr.io/seb5594/home-assistant-base:3.25"
   },
   "toolchains": {
     "go": "1.27.4",

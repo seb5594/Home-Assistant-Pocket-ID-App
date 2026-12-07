@@ -1,9 +1,9 @@
 build_from:
-  amd64: ghcr.io/seb5594/home-assistant-base:3.24
-  aarch64: ghcr.io/seb5594/home-assistant-base:3.24
-  armv7: ghcr.io/seb5594/home-assistant-base:3.24
-  armhf: ghcr.io/seb5594/home-assistant-base:3.24
-  i386: ghcr.io/seb5594/home-assistant-base:3.24
+  amd64: ghcr.io/seb5594/home-assistant-base:3.25
+  aarch64: ghcr.io/seb5594/home-assistant-base:3.25
+  armv7: ghcr.io/seb5594/home-assistant-base:3.25
+  armhf: ghcr.io/seb5594/home-assistant-base:3.25
+  i386: ghcr.io/seb5594/home-assistant-base:3.25
 args:
   VITE_PLUS_IMAGE: ghcr.io/voidzero-dev/vite-plus:1.7.0@sha256:dcdbe5282b3c2087fec3f5e38272b8e04939f1ef5c565b8bfec0cbfb66f238ae
   UPSTREAM_TAG: next
