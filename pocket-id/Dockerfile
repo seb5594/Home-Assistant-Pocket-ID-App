@@ -48,6 +48,7 @@ ARG BUILD_TAGS
 ARG UPSTREAM_REF
 ARG UPSTREAM_VERSION
 WORKDIR /src
+SHELL ["/bin/ash", "-o", "pipefail", "-c"]
 RUN apk add --no-cache ca-certificates curl git tar
 RUN set -eux; \
     case "$(uname -m)" in \
