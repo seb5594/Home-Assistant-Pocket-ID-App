@@ -43,4 +43,5 @@ jobs:
         with:
           token: ${{ github.token }}
           draft: ${{ inputs.draft }}
+          multiarch-only: 'true'
           catalog-token: ${{ secrets.ORCHESTRATION_PAT }}
