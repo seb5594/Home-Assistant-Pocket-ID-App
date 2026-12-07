@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.0.0-dev.20261207.5
+
+- Fixed startup failure caused by CRLF line endings in s6 service type files.
+- Moved s6 user service registration to the current `user-bundles.d` location.
+- Added checks to keep s6 metadata LF-only and validate the service bundle layout.
+
 ## 3.0.0-dev.20261207.4
 
 - Added immediate, secret-safe progress logs for backup discovery, archive extraction, SQLite verification, settings migration, and ownership updates.

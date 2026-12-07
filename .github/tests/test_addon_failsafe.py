@@ -89,7 +89,7 @@ def test_manifest_options_translations_arches_and_official_pngs():
     build = yaml.safe_load((APP / "build.yaml").read_text(encoding="utf-8"))
     expected = {"amd64", "aarch64", "armv7", "armhf", "i386"}
     assert config["stage"] == "experimental"
-    assert config["version"] == "3.0.0-dev.20261207.4"
+    assert config["version"] == "3.0.0-dev.20261207.5"
     assert config["image"] == "ghcr.io/seb5594/hass-pocket-id-app"
     assert not config.get("hassio_api", False)
     assert set(config["options"]) == {
@@ -728,6 +728,20 @@ def test_rootless_bootstrap_and_service_order_are_explicit_and_fail_safe():
         script_source = script.read_text(encoding="utf-8").encode("utf-8")
         subprocess.run(["bash", "-n"], input=script_source, check=True)
     assert "find /app_configs" not in bootstrap and "find /addon_configs" not in bootstrap
+
+
+def test_s6_service_metadata_is_lf_only_and_uses_current_user_bundle_layout():
+    s6_root = APP / "rootfs" / "etc" / "s6-overlay"
+    expected_services = {"pocket-id", "pocket-id-proxy"}
+    bundle_contents = s6_root / "user-bundles.d" / "user" / "contents.d"
+    assert {path.name for path in bundle_contents.iterdir()} == expected_services
+    assert not (s6_root / "s6-rc.d" / "user" / "contents.d").exists()
+    assert (s6_root / "s6-rc.d" / "pocket-id" / "type").read_bytes() == b"longrun\n"
+    assert (s6_root / "s6-rc.d" / "pocket-id-proxy" / "type").read_bytes() == b"longrun\n"
+    assert (s6_root / "s6-rc.d" / "pocket-id" / "dependencies.d" / "base").is_file()
+    for path in s6_root.rglob("*"):
+        if path.is_file():
+            assert b"\r" not in path.read_bytes(), f"CRLF found in s6 metadata: {path}"
 
 
 def test_upstream_tag_selection_prefers_verified_v3_then_uses_next(monkeypatch):

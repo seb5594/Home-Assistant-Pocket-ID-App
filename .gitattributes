@@ -6,6 +6,5 @@
 *.cjs text eol=lf
 *.svelte text eol=lf
 Dockerfile text eol=lf
-pocket-id/rootfs/etc/s6-overlay/s6-rc.d/**/run text eol=lf
-pocket-id/rootfs/etc/s6-overlay/s6-rc.d/**/finish text eol=lf
+pocket-id/rootfs/etc/s6-overlay/** text eol=lf
 *.png binary
