@@ -15,18 +15,18 @@ Der Watcher verwendet ghcr.io/pocket-id/pocket-id:v3 nur, wenn das OCI-Versionsl
 
        https://github.com/seb5594/Home-Assistant-Pocket-ID-App
 
-3. Pocket ID installieren, die öffentliche https-Adresse unter app_url eintragen und die App starten.
+3. Pocket ID installieren, die öffentliche HTTPS-Adresse unter „Anwendungs-URL“ eintragen und die App starten.
 4. Die öffentliche Adresse öffnen und Pocket ID einrichten. Passkeys benötigen eine sichere Origin.
 
-Die [deutsche App-Dokumentation](pocket-id/DOCS.de.md) erklärt Reverse Proxy, Migration, Snapshots und die Konfiguration. Die [englische Dokumentation](pocket-id/DOCS.md) ist ebenfalls verfügbar.
+Die [englische App-Dokumentation](pocket-id/DOCS.md) erklärt Reverse Proxy, Migration, Snapshots und die Konfiguration.
 
 ## Migration vom v2-Add-on von einschmidt
 
 1. Das alte Add-on stoppen und ein Home-Assistant-Supervisor-Backup mit seinen Add-on-Daten erstellen.
 2. Das alte Add-on und das Backup behalten, bis die neue App geprüft wurde.
-3. Diese App installieren. Beim ersten Start sucht sie im schreibgeschützten Mount /backup. Gibt es mehrere passende Backups, migration_backup auf den exakten Dateinamen setzen. Für verschlüsselte Backups zusätzlich migration_backup_password eintragen.
-4. Der Importer prüft die SQLite-Datenbanken und den Verschlüsselungsschlüssel und kopiert die Daten, ohne das Quell-Backup zu verändern.
-5. Ist der ausgewählte Upstream-Server älter als die im Backup gespeicherte Serverversion, stoppt der Start sicher. Auf ein kompatibles Upstream-Image warten oder das Datenbank-Downgrade-Risiko prüfen, bevor allow_downgrade aktiviert wird.
+3. Diese App installieren. Beim ersten Start sucht sie im schreibgeschützten Mount /backup. In der Gruppe „Migration“ den Dateinamen auswählen, wenn mehrere passende Backups vorhanden sind, und bei verschlüsselten Backups das Passwort eintragen.
+4. Die genaue Pocket-ID-Serverversion aus den alten Add-on-Logs in der Gruppe „Migration“ eintragen. Der Supervisor speichert die Paketversion des Add-ons, nicht die eingebettete Pocket-ID-Version.
+5. Der Importer prüft die SQLite-Datenbanken und den Verschlüsselungsschlüssel und kopiert die Daten, ohne das Quell-Backup zu verändern. Ist der ausgewählte Upstream-Server älter als die Quellversion, stoppt der Start sicher. Das Backup behalten und auf ein kompatibles v3-Image warten.
 
 Die App durchsucht keine privaten Supervisor-Verzeichnisse und kopiert Daten nicht direkt aus dem Konfigurationsordner eines anderen Add-ons. Für diese Migration ist ein Supervisor-Backup erforderlich.
 
@@ -34,7 +34,11 @@ Die App durchsucht keine privaten Supervisor-Verzeichnisse und kopiert Daten nic
 
 Der tägliche Workflow verfolgt Image-Digest und Quell-Revision, übernimmt neue Upstream-Commit-Meldungen in den Changelog und erstellt experimentelle Datums-Releases. Vor einem Versionswechsel erzeugt der Start eine geprüfte SQLite-Online-Sicherung und kopiert Uploads sowie den Verschlüsselungsschlüssel. Die letzten zehn Snapshots bleiben im App-Konfigurationsordner erhalten.
 
-Für eine Wiederherstellung restore_snapshot auf den exakten Ordnernamen unter /config/pocket-id/.snapshots setzen und die App starten. Der aktuelle Datenordner wird vor dem Aktivieren des geprüften Snapshots beiseitegeschoben.
+Für eine Wiederherstellung den exakten Ordnernamen unter /config/pocket-id/.snapshots in der Gruppe „Migration“ eintragen und die App starten. Der aktuelle Datenordner wird vor dem Aktivieren des geprüften Snapshots beiseitegeschoben.
+
+## Konfiguration
+
+Das Formular zeigt die Gruppen „Log“, „MaxMind GeoLite2“ und „Migration“ sowie Anwendungs-URL, den TRUST_PROXY-Schalter, die OIDC-Client-Icon-Bibliothek und benutzerdefinierte Umgebungsvariablen. Weitere Upstream-Einstellungen lassen sich dort ergänzen. PUID und PGID sind standardmäßig 1000 und können bei Bedarf ebenfalls als Umgebungsvariablen gesetzt werden. Beim Update von einem früheren Build mit vollständigem Formular übernimmt die App geänderte Werte und entfernt alte Optionsschlüssel.
 
 ## Tests
 

@@ -1,264 +1,79 @@
 configuration:
+  log:
+    name: Log
+    description: Einstellungen für das Anwendungsprotokoll.
+    fields:
+      level:
+        name: Level
+        description: "Ausführlichkeit der Logs: debug, info, warn oder error."
+      json_format:
+        name: JSON-Format
+        description: Logs als strukturierte JSON-Zeilen ausgeben.
+      database_query_parameters:
+        name: Datenbank-Query-Parameter
+        description: SQL-Parameter in Debug-Logs aufnehmen. Kann personenbezogene Daten enthalten.
+      accept_sqlite_warning:
+        name: SQLite-Warnung akzeptieren
+        description: Den Hinweis ausblenden, dass SQLite für große Cluster nicht empfohlen ist.
   app_url:
-    name: "[Allgemein] Anwendungs-URL (APP_URL)"
-    description: Öffentliche URL, unter der Pocket ID erreichbar ist (z.B. https://id.example.com)
-      ohne abschließenden Schrägstrich. WebAuthn-Passkeys sind fest an diese Domain
-      gebunden!
-  encryption_key:
-    name: "[Allgemein] Verschlüsselungsschlüssel (ENCRYPTION_KEY)"
-    description: 'Mindestens 16 Bytes (empfohlen: 32-Byte Base64-String). Verschlüsselt
-      Token-Signing-Keys. Bleibt das Feld leer, wird automatisch ein sicherer Schlüssel
-      erzeugt und gespeichert.'
-  encryption_key_file:
-    name: "[Allgemein] Verschlüsselungsschlüssel-Datei (ENCRYPTION_KEY_FILE)"
-    description: Optionaler Dateipfad zum Encryption-Key (überschreibt encryption_key).
-  puid:
-    name: "[Allgemein] Prozess Benutzer-ID (PUID)"
-    description: Linux-UID für den rootless Betrieb von Pocket ID (Standard 1000).
-  pgid:
-    name: "[Allgemein] Prozess Gruppen-ID (PGID)"
-    description: Linux-GID für den rootless Betrieb von Pocket ID (Standard 1000).
-  auto_migrate_from_v2:
-    name: "[Migration & Wiederherstellung] Aus dem alten v2-Add-on migrieren"
-    description: Beim ersten Start wird das alte einschmidt-Pocket-ID-Add-on aus einem
-      Supervisor-Backup unter /backup importiert. Das Backup bleibt unverändert. Für
-      verschlüsselte Backups wird das Passwort benötigt. Vor der Migration wird ein
-      vollständiges Backup empfohlen.
-  port:
-    name: "[Netzwerk & Proxy] HTTP-Port (PORT)"
-    description: Direkter TCP-Port von Pocket ID (Standard 1411).
-  host:
-    name: "[Netzwerk & Proxy] Bind-Adresse (HOST)"
-    description: Netzwerk-Interface IP-Adresse (Standard 0.0.0.0).
-  internal_app_url:
-    name: "[Netzwerk & Proxy] Interne Anwendungs-URL (INTERNAL_APP_URL)"
-    description: Optionale interne Basis-URL für OIDC-Discovery-Endpunkte (Token,
-      JWKS, Userinfo).
+    name: Anwendungs-URL
+    description: Öffentliche Pocket-ID-URL ohne abschließenden Schrägstrich. Passkeys sind an diese Domain gebunden.
   trust_proxy:
-    name: "[Netzwerk & Proxy] Reverse Proxy vertrauen (TRUST_PROXY)"
-    description: Kommagetrennte Proxy-IPs/CIDRs oder "true", um X-Forwarded-For /
-      X-Real-IP auszuwerten.
-  trusted_platform:
-    name: "[Netzwerk & Proxy] Trusted Platform Header (TRUSTED_PLATFORM)"
-    description: Header-Name für die echte Client-IP (z.B. CF-Connecting-IP bei Cloudflare).
-  proxy_protocol:
-    name: "[Netzwerk & Proxy] PROXY-Protokoll (PROXY_PROTOCOL)"
-    description: Kommagetrennte Loadbalancer-IPs oder "true"/"false" für HAProxy PROXY-Protokoll.
-  unix_socket:
-    name: "[Netzwerk & Proxy] Unix-Socket Pfad (UNIX_SOCKET)"
-    description: Optionaler Unix-Socket anstelle von TCP HOST:PORT.
-  unix_socket_mode:
-    name: "[Netzwerk & Proxy] Unix-Socket Berechtigungen (UNIX_SOCKET_MODE)"
-    description: Oktale Dateirechte für den Unix-Socket (z.B. 0660).
-  systemd_socket:
-    name: "[Netzwerk & Proxy] Systemd Socket-Aktivierung (SYSTEMD_SOCKET)"
-    description: Aktiviert Systemd Socket Activation (nicht kombinierbar mit unix_socket).
-  tls_cert_file:
-    name: "[Sicherheit] TLS-Zertifikatsdatei (TLS_CERT_FILE)"
-    description: Optionaler Pfad zum PEM-Zertifikat (z.B. /ssl/fullchain.pem) für
-      direktes HTTPS.
-  tls_key_file:
-    name: "[Sicherheit] TLS-Schlüsseldatei (TLS_KEY_FILE)"
-    description: Optionaler Pfad zum privaten PEM-Schlüssel (z.B. /ssl/privkey.pem).
-  tls_cert:
-    name: "[Sicherheit] Inline TLS-Zertifikat (TLS_CERT)"
-    description: PEM-Zertifikat direkt als Textwert.
-  tls_key:
-    name: "[Sicherheit] Inline TLS-Schlüssel (TLS_KEY)"
-    description: Privater PEM-Schlüssel direkt als Textwert.
-  local_ipv6_ranges:
-    name: "[Netzwerk & Proxy] Lokale IPv6-Bereiche (LOCAL_IPV6_RANGES)"
-    description: Kommagetrennte IPv6-CIDRs, die als lokales Netzwerk behandelt werden.
-  db_connection_string:
-    name: "[Datenbank & Speicher] Datenbankverzeichnis (DB_CONNECTION_STRING)"
-    description: Verzeichnis, in dem Pocket ID pocket-id.db und francis.db ablegt.
-      Standard ist der persistente Konfigurationsordner der App.
-  db_connection_string_file:
-    name: "[Datenbank & Speicher] Datei mit Datenbankverzeichnis (DB_CONNECTION_STRING_FILE)"
-    description: Optionale Datei, deren Inhalt den Pfad zum Datenbankverzeichnis angibt.
-  file_backend:
-    name: "[Datenbank & Speicher] Datei-Speicher-Backend (FILE_BACKEND)"
-    description: Speicherort für Avatare und Logos (filesystem, database oder s3).
-  upload_path:
-    name: "[Datenbank & Speicher] Upload-Pfad (UPLOAD_PATH)"
-    description: Benutzerdefinierter Upload-Ordner oder S3-Key-Präfix.
-  s3_bucket:
-    name: "[Datenbank & Speicher] S3 Bucket-Name (S3_BUCKET)"
-    description: Name des S3-Buckets (wenn file_backend = s3).
-  s3_region:
-    name: "[Datenbank & Speicher] S3 Region (S3_REGION)"
-    description: AWS/S3-Region.
-  s3_endpoint:
-    name: "[Datenbank & Speicher] S3 Endpunkt-URL (S3_ENDPOINT)"
-    description: Eigener S3-kompatibler Endpunkt (MinIO, Cloudflare R2, Garage usw.).
-  s3_access_key_id:
-    name: "[Datenbank & Speicher] S3 Access Key ID (S3_ACCESS_KEY_ID)"
-    description: Zugangs-ID für den S3-Speicher.
-  s3_secret_access_key:
-    name: "[Datenbank & Speicher] S3 Secret Access Key (S3_SECRET_ACCESS_KEY)"
-    description: Geheimer Zugriffsschlüssel für S3.
-  s3_secret_access_key_file:
-    name: "[Datenbank & Speicher] S3 Secret Access Key Datei"
-    description: Optionaler Dateipfad mit dem S3 Secret Access Key.
-  s3_force_path_style:
-    name: "[Datenbank & Speicher] S3 Path-Style erzwingen (S3_FORCE_PATH_STYLE)"
-    description: Pfad-basierte Bucket-URLs verwenden (erforderlich für MinIO).
-  s3_disable_default_integrity_checks:
-    name: "[Datenbank & Speicher] S3 Standard-Integritätsprüfungen deaktivieren"
-    description: Deaktiviert neuere AWS-SDK-Checksummen für inkompatible S3-Anbieter.
-  allow_downgrade:
-    name: "[Sicherheit] Datenbank-Downgrade erlauben (ALLOW_DOWNGRADE)"
-    description: Erlaubt den Start einer älteren Version auf einer bereits migrierten
-      Datenbank.
-  allow_insecure_callback_urls:
-    name: "[Sicherheit] Unsichere HTTP Callback-URLs erlauben"
-    description: Erlaubt http:// OIDC Redirect-URIs außerhalb von localhost.
-  disable_rate_limiting:
-    name: "[Sicherheit] Integriertes Rate-Limiting deaktivieren"
-    description: Deaktiviert Rate-Limits (nur aktivieren, wenn dein Reverse Proxy
-      dies übernimmt).
-  static_api_key:
-    name: "[Sicherheit] Statischer Admin-API-Schlüssel (STATIC_API_KEY)"
-    description: Optionaler deklarativer Admin-API-Key (mindestens 16 Zeichen).
-  static_api_key_file:
-    name: "[Sicherheit] Statischer API-Schlüssel Datei"
-    description: Optionaler Dateipfad zum statischen API-Key.
-  audit_log_retention_days:
-    name: "[Protokollierung] Audit-Log Aufbewahrungsdauer (Tage)"
-    description: Anzahl der Tage, wie lange Audit-Log-Einträge gespeichert werden
-      (Standard 90).
-  outbound_allowed_hosts_scim:
-    name: "[Ausgehender Zugriff] Erlaubte ausgehende Hosts - SCIM"
-    description: Erlaubte Ziele für SCIM-Provisioning (Standard private,loopback).
-  outbound_allowed_hosts_backchannel_logout:
-    name: "[Ausgehender Zugriff] Erlaubte ausgehende Hosts - Back-Channel Logout"
-    description: Erlaubte Ziele für OIDC Back-Channel Logout URLs.
-  outbound_allowed_hosts_federated_jwks:
-    name: "[Ausgehender Zugriff] Erlaubte ausgehende Hosts - Federated JWKS"
-    description: Erlaubte Ziele für föderierte Client-JWKS-URLs.
-  outbound_allowed_hosts_client_logo:
-    name: "[Ausgehender Zugriff] Erlaubte ausgehende Hosts - Client-Logos"
-    description: Erlaubte Ziele für das Laden von OIDC-Client-Logos.
-  outbound_allowed_hosts_client_metadata:
-    name: "[Ausgehender Zugriff] Erlaubte ausgehende Hosts - Client-Metadaten"
-    description: Erlaubte Ziele für Client-ID-Metadatendokumente.
-  outbound_allowed_hosts_ldap_picture:
-    name: "[Ausgehender Zugriff] Erlaubte ausgehende Hosts - LDAP-Profilbilder"
-    description: Erlaubte Ziele für LDAP-Profilbild-URLs.
-  maxmind_license_key:
-    name: "[GeoIP & FIDO] MaxMind GeoLite2 Lizenzschlüssel"
-    description: Kostenloser MaxMind-Key für GeoIP-Standorte im Audit-Log.
-  maxmind_license_key_file:
-    name: "[GeoIP & FIDO] MaxMind Lizenzschlüssel-Datei"
-    description: Optionaler Dateipfad zum MaxMind-Lizenzschlüssel.
-  geolite_db_path:
-    name: "[GeoIP & FIDO] GeoLite2 Datenbank-Pfad"
-    description: Benutzerdefinierter Pfad für GeoLite2-City.mmdb.
-  geolite_db_url:
-    name: "[GeoIP & FIDO] GeoLite2 Download-URL"
-    description: Eigene Download-URL (%s wird durch den Lizenzschlüssel ersetzt).
-  cloudflare_location_headers:
-    name: "[GeoIP & FIDO] Cloudflare Standort-Header nutzen"
-    description: Liest Land/Stadt aus CF-IPCountry und CF-IPCity statt GeoLite2.
-  log_level:
-    name: "[Protokollierung] Log-Level (LOG_LEVEL)"
-    description: Detailgrad der Protokollierung (debug, info, warn, error).
-  log_json:
-    name: "[Protokollierung] JSON-Logformat (LOG_JSON)"
-    description: Gibt Logs strukturiert als JSON aus.
-  log_query_args:
-    name: "[Protokollierung] Datenbank-Query-Parameter loggen"
-    description: Protokolliert SQL-Parameter im Debug-Log (enthält personenbezogene
-      Daten!).
-  analytics_disabled:
-    name: "[Allgemein] Täglichen Instanz-Heartbeat deaktivieren"
-    description: Deaktiviert den anonymen täglichen Zähler aktiver Instanzen.
-  version_check_disabled:
-    name: "[Allgemein] Upstream GitHub-Versionsprüfung deaktivieren"
-    description: Deaktiviert die interne Prüfung auf neue Pocket ID GitHub-Releases.
+    name: Reverse Proxy vertrauen (TRUST_PROXY)
+    description: Schalter für X-Forwarded-For und X-Real-IP. Aktiviert den Zugriff über beliebige Proxy-Adressen; für eingeschränkte CIDR-Bereiche TRUST_PROXY als benutzerdefinierte Umgebungsvariable setzen.
+  maxmind:
+    name: MaxMind GeoLite2
+    description: GeoIP-Quelle für Standortangaben in Audit-Logs.
+    fields:
+      license_key:
+        name: Lizenzschlüssel
+        description: MaxMind GeoLite2-Lizenzschlüssel.
+      license_key_file:
+        name: Lizenzschlüssel-Datei
+        description: Optionaler Pfad zu einer Datei mit dem MaxMind-Lizenzschlüssel.
+      database_path:
+        name: Datenbank-Pfad
+        description: Optionaler Pfad zur GeoLite2-City.mmdb-Datei.
+      download_url:
+        name: Download-URL
+        description: Optionale Download-URL für die GeoLite2-Datenbank. %s wird durch den Lizenzschlüssel ersetzt.
+      cloudflare_headers:
+        name: Cloudflare-Standard-Header
+        description: Standort aus CF-IPCountry und CF-IPCity statt aus GeoLite2 lesen.
   icon_library_url:
-    name: "[GeoIP & FIDO] OIDC-Client Icon-Bibliothek URL"
-    description: Eigener Mirror für selfh.st Icons oder "disabled" zum Deaktivieren.
-  ui_config_disabled:
-    name: "[Allgemein] UI-Einstellungen per Umgebungsvariablen überschreiben"
-    description: Sperrt die Konfiguration im Admin-UI und steuert alles deklarativ
-      über untenstehende Optionen.
+    name: OIDC-Client Icon-Bibliothek URL
+    description: Mirror-URL für die Icon-Suche oder disabled, um die Suche auszuschalten.
+  migration:
+    name: Migration
+    description: Import aus einem Supervisor-Backup oder Wiederherstellung eines lokalen Snapshots.
+    fields:
+      backup_file:
+        name: Dateiname der alten Sicherung / des Backups
+        description: Exakter Dateiname eines Supervisor-Backups unter /backup. Leer lassen, wenn automatisch genau ein Pocket-ID-Backup erkannt werden soll.
+      backup_password:
+        name: Passwort der alten Sicherung / des Backups
+        description: Passwort für ein verschlüsseltes Supervisor-Backup. Bei unverschlüsselten Backups leer lassen.
+      source_version:
+        name: Pocket-ID-Serverversion der Quelle
+        description: Exakte Serverversion aus den alten Add-on-Logs, nicht die Add-on-Version. Wenn sie nicht im Backup steht, hier angeben, damit ein unsicheres Datenbank-Downgrade verhindert wird (z. B. v2.19.3).
+      restore_snapshot:
+        name: Snapshot wiederherstellen
+        description: Optionaler exakter Ordnername unter /config/pocket-id/.snapshots. Vor dem Wechsel bleiben bisherige Daten in Quarantäne erhalten.
   custom_env_vars:
-    name: "[Erweitert] Benutzerdefinierte Umgebungsvariablen"
-    description: Upstream-Variablen ergänzen, die oben nicht angeboten werden. Namen
-      müssen eindeutig sein und dürfen keine von der App verwalteten Einstellungen ersetzen.
+    name: Benutzerdefinierte Umgebungsvariablen
+    description: |-
+      Eine Variable pro Eintrag. Beispiele:
+      APP_ENV=development
+      TRUSTED_PLATFORM=CF-Connecting-IP
+      PROXY_PROTOCOL=10.0.0.0/8
+      Vollständige Liste: [Pocket-ID-Umgebungsvariablen](https://pocket-id.org/docs/configuration/environment-variables)
     fields:
       name:
         name: Variablenname
-        description: Gültiger Umgebungsvariablenname in Großbuchstaben.
+        description: Großgeschriebener Umgebungsvariablenname, z. B. APP_ENV.
       value:
         name: Variablenwert
-        description: Text, Zahl oder Wahrheitswert für Pocket ID.
-  francis_host_psk:
-    name: "[Francis-Cluster] Francis-Host-Pre-Shared-Key (FRANCIS_HOST_PSK)"
-    description: Geheimnis zur Anmeldung an einem entfernten Francis-Host. Wenn möglich,
-      die Dateioption verwenden.
-  francis_runtime_address:
-    name: "[Francis-Cluster] Francis-Laufzeitadresse (FRANCIS_RUNTIME_ADDRESS)"
-    description: Erweiterte Adresse der Francis-Laufzeit. Für den normalen Einzelbetrieb
-      embedded beibehalten.
-  francis_ca_file:
-    name: "[Francis-Cluster] Francis-CA-Zertifikatsdatei (FRANCIS_CA_FILE)"
-    description: Pfad zu einer CA-Zertifikatsdatei, die die App lesen kann. Die Datei
-      wird privat für den rootless App-Prozess bereitgestellt.
-  fido_cmds_url:
-    name: "[GeoIP & FIDO] FIDO-Command-Metadaten-URL (FIDO_CMDS_URL)"
-    description: Optionale eigene URL für den FIDO-Zertifizierungsdienst.
-  francis_host_jwt_file:
-    name: "[Francis-Cluster] Francis-Host-JWT-Datei (FRANCIS_HOST_JWT_FILE)"
-    description: Pfad zur JWT-Datei für die Verbindung mit einem entfernten Francis-Host.
-  cache_path:
-    name: "[Datenbank & Speicher] Cache-Verzeichnis (CACHE_PATH)"
-    description: Beschreibbarer Pfad für entbehrliche Cache-Dateien. Standardmäßig
-      liegt der Cache unter /run und wird beim Neustart geleert.
-  francis_host_psk_file:
-    name: "[Francis-Cluster] Francis-Host-Schlüsseldatei (FRANCIS_HOST_PSK_FILE)"
-    description: Pfad zu einer Datei mit dem Francis-Host-Pre-Shared-Key.
-  restore_snapshot:
-    name: "[Migration & Wiederherstellung] Snapshot wiederherstellen"
-    description: Optionaler exakter Ordnername unter /config/pocket-id/.snapshots.
-      Vor dem Umschalten bleiben die bisherigen Daten in einem Quarantäneordner erhalten.
-  fido_mds_url:
-    name: "[GeoIP & FIDO] FIDO-Metadaten-URL (FIDO_MDS_URL)"
-    description: Optionale eigene URL für den FIDO Metadata Service.
-  migration_backup:
-    name: "[Migration & Wiederherstellung] Dateiname des alten Backups"
-    description: Optionaler exakter Dateiname eines Home-Assistant-Supervisor-Backups
-      unter /backup. Leer lassen, um genau ein Backup mit dem alten Pocket-ID-Add-on
-      automatisch zu erkennen.
-  cluster_address:
-    name: "[Francis-Cluster] Cluster-Bind-Adresse (CLUSTER_ADDRESS)"
-    description: Erweiterte Listener-Adresse des Francis-Clusters. Für den normalen
-      Einzelbetrieb unverändert lassen.
-  allowed_frame_ancestors:
-    name: "[Sicherheit] Erlaubte Frame-Ursprünge (ALLOWED_FRAME_ANCESTORS)"
-    description: Optionaler Content-Security-Policy-Wert für vertrauenswürdige Websites,
-      die Pocket ID einbetten.
-  accept_sqlite_storage_warning:
-    name: "[Protokollierung] SQLite-Warnung akzeptieren"
-    description: Blendet den Upstream-Hinweis aus, dass SQLite nicht für große Cluster
-      gedacht ist. Nur aktivieren, wenn diese Einschränkung akzeptiert wird.
-  francis_ca:
-    name: "[Francis-Cluster] Francis-CA-Zertifikat (FRANCIS_CA)"
-    description: Optionaler Inhalt des CA-Zertifikats für eine entfernte Francis-Laufzeit.
-      Für Zertifikatsdateien die Dateioption verwenden.
-  migration_backup_password:
-    name: "[Migration & Wiederherstellung] Passwort des alten Backups"
-    description: Passwort für ein verschlüsseltes Supervisor-Backup. Bei unverschlüsselten
-      Backups leer lassen.
-  app_env:
-    name: "[Allgemein] Anwendungsumgebung (APP_ENV)"
-    description: Für Home Assistant normalerweise production verwenden. development
-      aktiviert das Entwicklungsverhalten des Upstreams.
-  ha_enabled:
-    name: "[Francis-Cluster] Home-Assistant-Integrationsmodus (HA_ENABLED)"
-    description: Aktiviert die Home-Assistant-spezifischen Integrationsfunktionen
-      von Pocket ID.
-  cluster_port:
-    name: "[Francis-Cluster] Cluster-Port (CLUSTER_PORT)"
-    description: Erweiterter Listener-Port des Francis-Clusters.
+        description: Wert, der an Pocket ID übergeben wird.
+network:
+  1411/tcp: Pocket ID Weboberfläche und OIDC/OAuth2-Endpunkte
+  1414/udp: Francis-Cluster-Port (optional)

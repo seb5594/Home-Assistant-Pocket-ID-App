@@ -1,83 +1,80 @@
 # Pocket ID Home Assistant App guide
 
-The app is experimental while Pocket ID v3 is still upstream development. Its OCI watcher checks the preferred v3 tag and accepts it only when the image version label has major version 3. It falls back to the next tag otherwise. The selected image's source commit and digest are pinned in build.yaml and recorded in each generated changelog entry.
+This app is experimental while Pocket ID v3 is still upstream development. Its OCI watcher checks the preferred `ghcr.io/pocket-id/pocket-id:v3` tag and accepts it only when the image version label confirms major version 3. It falls back to `next` otherwise. The selected image's source commit and digest are pinned in `build.yaml` and recorded in each generated changelog entry. The app version alone does not prove which Pocket ID server version is embedded.
 
-At the initial implementation, the v3 image tag was not available and next identified itself as v2.19.2-next. The importer is present in the first app build, but migration from a newer legacy server is intentionally blocked until the selected upstream server is compatible. Do not treat the Home Assistant app's 3.x experimental version as proof that the embedded Pocket ID server is already v3.
+## Configuration
 
-## Initial setup
+The form shows the Log group, Application URL, the TRUST_PROXY switch, the MaxMind GeoLite2 group, OIDC client icon library URL, Migration group, and custom environment variables. Database, storage, TLS, FIDO, cluster, integration, and other upstream settings are hidden from the form and can be set through custom environment variables.
 
-Set app_url to the public URL where clients reach Pocket ID, without a trailing slash. Use HTTPS for passkeys and public OIDC clients. Configure the reverse proxy to preserve the host and forwarded-protocol information, then set trust_proxy to the proxy addresses that are actually trusted.
+Set Application URL to the public URL where clients reach Pocket ID, without a trailing slash. Use HTTPS for passkeys and public OIDC clients. Configure the reverse proxy to preserve host and forwarded-protocol information. The TRUST_PROXY switch is off by default. When enabled, it trusts forwarded client-IP headers from any source. For a restricted proxy CIDR list, keep the switch on and add `TRUST_PROXY` with the CIDRs under custom environment variables.
 
-If encryption_key and encryption_key_file are empty, the app generates a random key and stores it in the persistent app data folder. Back up this key with the database. If you already have Pocket ID data, use the same original key; a different key can make encrypted data unusable.
+MaxMind GeoLite2 settings support a license key or key file, database path, custom download URL, and Cloudflare location headers. The Log group contains level, JSON formatting, database query parameters, and the SQLite warning acknowledgement.
 
-The default app process runs with PUID 1000 and PGID 1000. Both values must be non-root IDs from 1 through 65535. Bootstrap validates them, prepares the persistent data and staged secrets, sets ownership, and starts the server through su-exec. Filesystem ownership changes are refused when the data tree contains a symlink.
+If no `ENCRYPTION_KEY` or `ENCRYPTION_KEY_FILE` custom environment variable is set, the app generates a random key and stores it in the persistent app data folder. Back up this key with the database. Existing Pocket ID data requires the same original key; a different key can make encrypted data unusable.
+
+The app runs rootless with PUID 1000 and PGID 1000 by default. Set either through custom environment variables to use a different non-root ID from 1 through 65535. Bootstrap validates the IDs, prepares the persistent data and staged secrets, sets ownership, and starts the server through su-exec. Filesystem ownership changes are refused when the data tree contains a symlink.
+
+On update from the previous full-form build, the app normalizes saved settings on first start. It moves settings into the new Log, MaxMind, and Migration groups, transfers non-default hidden upstream settings into custom environment variables, and removes retired option keys. If this migration fails, Pocket ID does not start with a partially converted configuration.
 
 ## Storage and ports
 
-The Supervisor addon_config mapping mounts the version-appropriate app config folder into the container at /config. Supervisor resolves that host path to its supported app/add-on config location, including /app_configs/<slug> on newer installations and /addon_configs/<slug> on older ones. Pocket ID stores its database, uploads, generated key, migration record and snapshots under /config/pocket-id.
+The Supervisor app configuration mount is available inside the container at `/config`. Depending on Supervisor version, its host path is under `/app_configs/<slug>` or `/addon_configs/<slug>`. Pocket ID stores its database, uploads, generated key, migration record, and snapshots under `/config/pocket-id`.
 
-The default database setting points to a directory, not a database filename. Pocket ID creates pocket-id.db and francis.db inside that directory. The cache defaults to /run/pocket-id/cache and is disposable.
+The default database setting points to a directory, not a database filename. Pocket ID creates `pocket-id.db` and `francis.db` inside it. Cache files default to `/run/pocket-id/cache` and are disposable.
 
-Direct HTTP is published on host port 1411. Supervisor ingress uses the internal proxy on port 1412. The app's PORT setting controls the Pocket ID listener behind that proxy. If you change PORT, the ingress proxy follows it; the direct 1411 mapping and the displayed direct web URL still assume the default port. Prefer ingress or update your own network design before changing this advanced setting.
+Direct HTTP is published on host port 1411. Supervisor ingress uses the internal proxy on port 1412. The Pocket ID listener defaults to port 1411. If you change `PORT` through custom environment variables, the ingress proxy follows it; the direct 1411 mapping and displayed direct URL still assume the default port. Prefer ingress or update your network design before changing this setting.
 
-The optional Francis cluster listener uses UDP port 1414. TLS certificate/key file options are copied into a private runtime directory before the app drops privileges. Keep private-key files readable by Supervisor and provide paths that exist inside the container, such as a path under /ssl.
+The optional Francis cluster listener uses UDP port 1414. TLS certificate and key files are copied into a private runtime directory before the app drops privileges. Use container paths that exist, such as a path under `/ssl`.
 
 ## Migrating from einschmidt's Pocket ID v2 add-on
 
-This migration reads a Supervisor backup, not another app's private config mount.
+The migration reads a Supervisor backup, not another app's private config mount.
 
-1. Stop the old add-on.
-2. Create and retain a full or partial Home Assistant backup that includes the old Pocket ID add-on data.
-3. Install this app. Keep auto_migrate_from_v2 enabled for the first start.
-4. If exactly one matching Pocket ID add-on appears in /backup, the app selects it automatically. If there are multiple matches, set migration_backup to the exact backup filename.
-5. If the Supervisor backup is encrypted, set migration_backup_password. If the backup does not include the old encryption key, configure the original key in encryption_key or encryption_key_file.
-6. Start the app and read its logs. The importer decrypts the inner add-on TAR when needed, rejects ambiguous, corrupt, oversized or unsafe paths, verifies SQLite, and stages the data before an atomic install. It never removes or edits the source backup.
+1. Stop the old add-on and create a Home Assistant backup that includes its add-on data and saved settings.
+2. Keep the old add-on and backup until the new app has been checked.
+3. Install this app. On first start, it searches the read-only `/backup` mount for the old Pocket ID backup.
+4. If exactly one matching add-on backup is found, the app selects it automatically. If several are found, enter the exact file name in **Migration → Legacy backup file name**.
+5. Enter the exact Pocket ID server version from the old add-on logs in **Migration → Source Pocket ID server version** (for example `v2.19.3`). The Supervisor backup records the add-on package version, not the embedded Pocket ID server version, so the app will not guess it.
+6. For an encrypted backup, enter its password in **Migration → Legacy backup password**. If the backup does not include the old encryption key, add the original key as `ENCRYPTION_KEY` or `ENCRYPTION_KEY_FILE` under custom environment variables.
+7. Start the app and read its logs. The importer decrypts the inner add-on TAR when needed, rejects ambiguous, corrupt, oversized, or unsafe paths, verifies SQLite, and stages the data before an atomic install. It never removes or edits the source backup.
 
-The importer carries across pocket-id.db, francis.db when present, SQLite WAL/SHM sidecars, uploads and the legacy encryption key. It writes the source backup name and add-on version to .migration-source.json.
+The importer carries across `pocket-id.db`, `francis.db` when present, SQLite WAL/SHM sidecars, uploads, and the legacy encryption key. It reads old settings from Supervisor's saved app metadata/options file and maps `APP_URL`, `TRUST_PROXY`/`TRUST_PROXY_LIST`, `MAXMIND_LICENSE_KEY`, and `log_level`. A saved `!secret` reference remains a reference. Existing non-default settings on the new app keep priority. Settings are persisted through the app's self-only Supervisor options API; if this fails after the data import, startup stops and retries only the settings step on the next start.
 
-Before Pocket ID starts, the app compares the source add-on version with the embedded upstream version. If the upstream server is older or the version cannot be compared safely, startup stops and keeps the imported data and source backup. Wait for a compatible upstream image. You may set allow_downgrade only after independently reviewing the database compatibility risk and keeping a verified backup.
+For the configuration shown in the migration example, `APP_URL` becomes Application URL, `TRUST_PROXY: true` with an empty `TRUST_PROXY_LIST` enables the switch, `log_level: info` remains at its default, and `MAXMIND_LICENSE_KEY: !secret maxmind_key` stays a secret reference in MaxMind GeoLite2. The secret must also exist in Home Assistant's `secrets.yaml`.
 
-If the importer finds no matching backup, it starts a fresh installation. It does not scan /app_configs or /addon_configs, because those paths are Supervisor-managed private mounts and copying them by guessing could import the wrong app's data.
+Before Pocket ID starts, the app compares the source Pocket ID server version with the embedded upstream version. If the upstream server is older or the source version cannot be compared safely, startup stops and keeps the imported data and source backup. Wait for a compatible upstream image; the app does not offer a database downgrade override. If no matching backup exists, the app starts a fresh installation. It does not scan `/app_configs` or `/addon_configs` for another app's private data.
 
 ## Snapshots and restore
 
-On the first start with an existing database, and before each app version change, bootstrap creates a SQLite online backup. Each snapshot contains the databases, uploads, encryption key and required migration/version metadata. SQLite is checked before and after the backup. A snapshot failure stops app startup before the version marker is advanced. The latest ten verified snapshots are retained.
+On the first start with an existing database, and before each app version change, bootstrap creates a SQLite online backup. Each snapshot contains the databases, uploads, encryption key, and required migration/version metadata. SQLite is checked before and after the backup. A snapshot failure stops app startup before the version marker is advanced. The latest ten verified snapshots are retained.
 
-To restore a snapshot, set restore_snapshot to the exact directory name below /config/pocket-id/.snapshots and start the app. The selected snapshot is checked again. The current data directory is renamed to a timestamped quarantine folder before the restored directory is swapped into place. The same selection is applied only once; choose a different snapshot name to perform another restore. Keep the quarantine folder until the restored instance is verified.
+To restore a snapshot, enter its exact folder name under `/config/pocket-id/.snapshots` in **Migration → Restore snapshot** and start the app. The selected snapshot is checked again. The current data directory is renamed to a timestamped quarantine folder before the restored directory is swapped into place. A selection is applied only once; choose another snapshot name to perform another restore. Keep the quarantine folder until the restored instance is verified.
 
 Home Assistant backups also include the mapped app config volume. Keep an external Supervisor backup before migration or manual restore; internal snapshots are an additional recovery path.
 
-## Environment settings
+## Custom environment variables
 
-The app exposes the current upstream environment options through the Home Assistant UI, including:
+Add one environment variable per entry. Examples:
 
-- Public/internal URLs, app environment, proxy trust, proxy protocol, trusted platform and frame ancestors.
-- SQLite directory, database options, uploads, filesystem/database/S3 file storage and S3 credentials.
-- TLS content or files, Unix socket settings, network binding, local IPv6 ranges and cluster settings.
-- Outbound-host allow lists, FIDO metadata URLs, GeoLite/MaxMind options and Cloudflare location headers.
-- Logging, audit retention, analytics, rate limiting, downgrade handling, API keys and version checks.
-- Francis runtime/host settings and Home Assistant integration mode.
-- PUID and PGID for rootless execution.
+```yaml
+custom_env_vars:
+  - name: TRUSTED_PLATFORM
+    value: CF-Connecting-IP
+  - name: PUID
+    value: "1001"
+  - name: FUTURE_TIMEOUT
+    value: 30s
+```
 
-Secret values support upstream file aliases where available. Files are staged in a private runtime directory and are not written into generated logs. For S3, TLS, MaxMind and Francis settings, use a file option when the upstream supports it.
-
-Additional variables can be added when upstream introduces an option that is not yet exposed:
-
-    custom_env_vars:
-      - name: FUTURE_UPSTREAM_SETTING
-        value: "enabled"
-      - name: FUTURE_TIMEOUT
-        value: "30s"
-
-Names must be valid uppercase environment variable names, unique, and must not replace app-managed settings. Values may be strings, numbers or booleans. Invalid entries stop bootstrap before Pocket ID starts.
+Use the [Pocket ID environment variable reference](https://pocket-id.org/docs/configuration/environment-variables) to find supported names. Names must be valid uppercase environment variable names and unique. Custom values cannot replace settings managed by the app, except `TRUST_PROXY`: turn its switch on before supplying a CIDR list. `PROXY_PROTOCOL` and `TRUSTED_PLATFORM` remain unset by default, so Pocket ID uses its own defaults. Values may be strings, numbers, or booleans. Invalid entries stop bootstrap before Pocket ID starts. Secret values can use Home Assistant `!secret` references or upstream file aliases where available; file contents are staged in a private runtime directory.
 
 ## Branding and upstream changes
 
-The official Pocket ID logo and rounded icon are distributed as PNG assets. The frontend build applies a small checked patch to the upstream Svelte root layout. It fails the build if its expected anchors are missing, so an upstream layout change cannot silently remove or duplicate the footer. The footer appears on the public landing page and authenticated dashboard and links to:
+The official Pocket ID logo and rounded icon are distributed as PNG assets. The frontend build applies a checked patch to the upstream Svelte root layout and fails when expected anchors are missing, preventing an upstream layout change from silently removing or duplicating the footer. The footer appears on the public landing page and authenticated dashboard and links to:
 
 - Application developed by seb5594 (Sebastian Schmidt), linked to the GitHub profile.
 - Support my work ☕🍺, linked to PayPal.
 - Made with ♥ in Germany 🇩🇪.
 - Home Assistant App made with ♥ in Germany 🇩🇪, linked to Home-Assistant-Hub.
 
-The daily workflow reads the registry manifest and image config, checks the v3 OCI version label, resolves the exact source SHA, and compares it with the last processed image. It uses Europe/Berlin for date-based versions: the first release of a day has no build suffix, the second ends in .1, and later builds increment from there. If a previous build failed after the source commit was recorded, the workflow retries the same unreleased version instead of creating version drift.
+The daily workflow reads the registry manifest and image config, checks the v3 OCI version label, resolves the exact source SHA, and compares it with the last processed image. It uses Europe/Berlin for date-based versions: the first release of a day has no build suffix, the second ends in `.1`, and later builds increment from there. If a build fails after recording the source commit, the workflow retries the same unreleased version instead of creating version drift.
