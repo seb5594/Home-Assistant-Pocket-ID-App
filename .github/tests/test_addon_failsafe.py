@@ -82,7 +82,7 @@ def test_manifest_options_translations_arches_and_official_pngs():
     build = yaml.safe_load((APP / "build.yaml").read_text(encoding="utf-8"))
     expected = {"amd64", "aarch64", "armv7", "armhf", "i386"}
     assert config["stage"] == "experimental"
-    assert config["version"] == "3.0.0-dev.20261207.1"
+    assert config["version"] == "3.0.0-dev.20261207.2"
     assert config["image"] == "ghcr.io/seb5594/hass-pocket-id-app"
     assert config["options"]["auto_migrate_from_v2"] is True
     assert set(config["arch"]) == expected
@@ -91,6 +91,9 @@ def test_manifest_options_translations_arches_and_official_pngs():
     for language in ("en", "de"):
         translations = yaml.safe_load((APP / "translations" / f"{language}.yaml").read_text(encoding="utf-8"))
         assert set(config["options"]) == set(translations["configuration"])
+        assert all(entry["name"].startswith("[") for entry in translations["configuration"].values())
+        assert "1..N" not in translations["configuration"]["custom_env_vars"]["name"]
+    assert config["schema"]["geolite_db_url"] == "str?"
     for filename in ("logo.png", "icon.png"):
         data = (APP / filename).read_bytes()
         assert data.startswith(b"\x89PNG\r\n\x1a\n")
@@ -146,6 +149,7 @@ def test_changelog_summarizes_source_commits_and_replaces_same_version(tmp_path:
 def test_environment_renderer_covers_upstream_options_and_shell_quoting():
     config = yaml.safe_load((APP / "config.yaml").read_text(encoding="utf-8"))
     options = {name: "value" for name in render_env.OPTION_TO_ENV}
+    options["geolite_db_url"] = "https://geo.example/db?license=%s"
     for alias in render_env.FILE_SECRET_ALIASES:
         options.pop(alias.lower(), None)
     options.update({"puid": 1001, "pgid": 1002, "analytics_disabled": False,
@@ -161,6 +165,19 @@ def test_environment_renderer_covers_upstream_options_and_shell_quoting():
     assert env["UPSTREAM_FUTURE_SETTING"] == "a'; touch /tmp/never"
     line = "UPSTREAM_FUTURE_SETTING=" + shlex.quote(env["UPSTREAM_FUTURE_SETTING"])
     assert shlex.split(line) == ["UPSTREAM_FUTURE_SETTING=a'; touch /tmp/never"]
+
+
+def test_optional_geolite_url_empty_default_is_saveable_and_invalid_urls_fail_closed():
+    config = yaml.safe_load((APP / "config.yaml").read_text(encoding="utf-8"))
+    options = config["options"]
+    assert options["geolite_db_url"] == ""
+    assert "GEOLITE_DB_URL" not in render_env.build_env_dict(options, "/config/pocket-id")
+    with pytest.raises(ValueError, match="GEOLITE_DB_URL must be an HTTP or HTTPS URL"):
+        render_env.build_env_dict({**options, "geolite_db_url": "not a URL"}, "/config/pocket-id")
+    valid = render_env.build_env_dict(
+        {**options, "geolite_db_url": "https://geo.example/db?license=%s"}, "/config/pocket-id"
+    )
+    assert valid["GEOLITE_DB_URL"] == "https://geo.example/db?license=%s"
 
 
 @pytest.mark.parametrize("custom,match", [

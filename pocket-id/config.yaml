@@ -1,6 +1,6 @@
 ---
 name: Pocket ID (Experimental v3)
-version: "3.0.0-dev.20261207.1"
+version: "3.0.0-dev.20261207.2"
 slug: pocket-id
 description: >-
   Experimental Pocket ID development build with rootless execution, complete upstream environment
@@ -40,33 +40,24 @@ map:
 backup: hot
 
 options:
+
+  # General
   app_url: "http://localhost:1411"
+  app_env: production
   encryption_key: ""
   encryption_key_file: ""
   puid: 1000
   pgid: 1000
+  analytics_disabled: false
+  version_check_disabled: false
+  ui_config_disabled: false
 
-  app_env: production
+  # Database & Storage
   db_connection_string: ""
   db_connection_string_file: ""
-  trust_proxy: ""
-  proxy_protocol: ""
-  trusted_platform: ""
-  audit_log_retention_days: 90
-  analytics_disabled: false
-  allow_downgrade: false
-  allow_insecure_callback_urls: false
-  internal_app_url: ""
-  ui_config_disabled: false
-  disable_rate_limiting: false
-  version_check_disabled: false
-  static_api_key: ""
-  static_api_key_file: ""
-  allowed_frame_ancestors: ""
-  cache_path: /run/pocket-id/cache
-
   file_backend: filesystem
   upload_path: /config/pocket-id/uploads
+  cache_path: /run/pocket-id/cache
   s3_bucket: ""
   s3_region: ""
   s3_endpoint: ""
@@ -76,13 +67,31 @@ options:
   s3_force_path_style: false
   s3_disable_default_integrity_checks: false
 
-  port: 1411
+  # Network & Proxy
   host: 0.0.0.0
+  port: 1411
+  internal_app_url: ""
+  trust_proxy: ""
+  trusted_platform: ""
+  proxy_protocol: ""
   unix_socket: ""
   unix_socket_mode: "0660"
   systemd_socket: false
   local_ipv6_ranges: ""
 
+  # Security
+  allow_downgrade: false
+  allow_insecure_callback_urls: false
+  disable_rate_limiting: false
+  static_api_key: ""
+  static_api_key_file: ""
+  allowed_frame_ancestors: ""
+  tls_cert: ""
+  tls_cert_file: ""
+  tls_key: ""
+  tls_key_file: ""
+
+  # Outbound Access
   outbound_allowed_hosts_scim: private,loopback
   outbound_allowed_hosts_backchannel_logout: private,loopback
   outbound_allowed_hosts_federated_jwks: private,loopback
@@ -90,10 +99,7 @@ options:
   outbound_allowed_hosts_client_metadata: ""
   outbound_allowed_hosts_ldap_picture: ""
 
-  tls_cert: ""
-  tls_cert_file: ""
-  tls_key: ""
-  tls_key_file: ""
+  # GeoIP & FIDO
   maxmind_license_key: ""
   maxmind_license_key_file: ""
   geolite_db_path: ""
@@ -103,6 +109,7 @@ options:
   fido_mds_url: ""
   fido_cmds_url: ""
 
+  # Francis Cluster
   cluster_port: 1414
   cluster_address: 0.0.0.0
   francis_runtime_address: embedded
@@ -113,45 +120,40 @@ options:
   francis_ca_file: ""
   ha_enabled: false
 
+  # Logging
+  audit_log_retention_days: 90
   log_level: info
   log_json: false
   log_query_args: false
   accept_sqlite_storage_warning: false
 
+  # Migration & Recovery
   auto_migrate_from_v2: true
   migration_backup: ""
   migration_backup_password: ""
   restore_snapshot: ""
-  custom_env_vars: []
 
+  # Advanced
+  custom_env_vars: []
 schema:
+
+  # General
   app_url: url
+  app_env: list(production|development)
   encryption_key: password?
   encryption_key_file: str?
   puid: int(1,65535)
   pgid: int(1,65535)
+  analytics_disabled: bool
+  version_check_disabled: bool
+  ui_config_disabled: bool
 
-  app_env: list(production|development)
+  # Database & Storage
   db_connection_string: str?
   db_connection_string_file: str?
-  trust_proxy: str?
-  proxy_protocol: str?
-  trusted_platform: str?
-  audit_log_retention_days: int(1,3650)
-  analytics_disabled: bool
-  allow_downgrade: bool
-  allow_insecure_callback_urls: bool
-  internal_app_url: str?
-  ui_config_disabled: bool
-  disable_rate_limiting: bool
-  version_check_disabled: bool
-  static_api_key: password?
-  static_api_key_file: str?
-  allowed_frame_ancestors: str?
-  cache_path: str
-
   file_backend: list(filesystem|database|s3)
   upload_path: str
+  cache_path: str
   s3_bucket: str?
   s3_region: str?
   s3_endpoint: str?
@@ -161,13 +163,31 @@ schema:
   s3_force_path_style: bool
   s3_disable_default_integrity_checks: bool
 
-  port: port
+  # Network & Proxy
   host: str
+  port: port
+  internal_app_url: str?
+  trust_proxy: str?
+  trusted_platform: str?
+  proxy_protocol: str?
   unix_socket: str?
   unix_socket_mode: str
   systemd_socket: bool
   local_ipv6_ranges: str?
 
+  # Security
+  allow_downgrade: bool
+  allow_insecure_callback_urls: bool
+  disable_rate_limiting: bool
+  static_api_key: password?
+  static_api_key_file: str?
+  allowed_frame_ancestors: str?
+  tls_cert: password?
+  tls_cert_file: str?
+  tls_key: password?
+  tls_key_file: str?
+
+  # Outbound Access
   outbound_allowed_hosts_scim: str?
   outbound_allowed_hosts_backchannel_logout: str?
   outbound_allowed_hosts_federated_jwks: str?
@@ -175,19 +195,17 @@ schema:
   outbound_allowed_hosts_client_metadata: str?
   outbound_allowed_hosts_ldap_picture: str?
 
-  tls_cert: password?
-  tls_cert_file: str?
-  tls_key: password?
-  tls_key_file: str?
+  # GeoIP & FIDO
   maxmind_license_key: password?
   maxmind_license_key_file: str?
   geolite_db_path: str?
-  geolite_db_url: url?
+  geolite_db_url: str?
   cloudflare_location_headers: bool
   icon_library_url: str?
   fido_mds_url: str?
   fido_cmds_url: str?
 
+  # Francis Cluster
   cluster_port: port
   cluster_address: str
   francis_runtime_address: str
@@ -198,15 +216,20 @@ schema:
   francis_ca_file: str?
   ha_enabled: bool
 
+  # Logging
+  audit_log_retention_days: int(1,3650)
   log_level: list(debug|info|warn|error)
   log_json: bool
   log_query_args: bool
   accept_sqlite_storage_warning: bool
 
+  # Migration & Recovery
   auto_migrate_from_v2: bool
   migration_backup: str?
   migration_backup_password: password?
   restore_snapshot: str?
+
+  # Advanced
   custom_env_vars:
     - name: match(^[A-Z_][A-Z0-9_]*$)
       value: str

@@ -8,6 +8,7 @@ import shlex
 import sys
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 
 OPTION_TO_ENV = {
@@ -103,6 +104,17 @@ def format_value(value: Any) -> str:
 
 
 def build_env_dict(options: dict[str, Any], data_dir: str, resolved_key_file: str = "") -> dict[str, str]:
+    geolite_db_url = options.get("geolite_db_url")
+    if geolite_db_url not in (None, ""):
+        if not isinstance(geolite_db_url, str):
+            raise ValueError("GEOLITE_DB_URL must be an HTTP or HTTPS URL")
+        try:
+            parsed_url = urlsplit(geolite_db_url)
+        except ValueError as error:
+            raise ValueError("GEOLITE_DB_URL must be an HTTP or HTTPS URL") from error
+        if parsed_url.scheme not in {"http", "https"} or not parsed_url.hostname:
+            raise ValueError("GEOLITE_DB_URL must be an HTTP or HTTPS URL")
+
     env = {"POCKET_ID_DATA_DIR": data_dir}
     for option, name in OPTION_TO_ENV.items():
         if option not in options:

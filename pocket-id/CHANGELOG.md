@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.0.0-dev.20261207.2
+
+- Fixed saving every app option: the optional GeoLite download URL now accepts its empty default, while non-empty values are checked at startup.
+- Reorganized configuration order and labels into clear groups without renaming stored options.
+- Removed the confusing “1..N” wording from custom environment variables.
+
 ## 3.0.0-dev.20261207.1
 
 - Published the tested multi-architecture GHCR image through the Supervisor `image` setting.
