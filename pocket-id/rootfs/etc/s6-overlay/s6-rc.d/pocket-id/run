@@ -1,0 +1,40 @@
+#!/command/with-contenv bashio
+# ==============================================================================
+# Home Assistant App: Pocket ID (Next / v3)
+# Startet Pocket ID Fail-Safe, rootless (PUID/PGID) mit automatischer Migration
+# ==============================================================================
+set -euo pipefail
+
+bashio::log.info "=================================================================="
+bashio::log.info " Starte Pocket ID (Next / v3) - Maintained by seb5594"
+bashio::log.info "=================================================================="
+
+# 1. Fail-Safe Datenverzeichnis ermitteln (/app_configs/SLUG oder /addon_configs/SLUG)
+#    und Migration/Backup durchführen
+/usr/local/bin/pocket-id-bootstrap.sh
+
+# 2. Generierte Environment-Variablen laden
+if [[ -f /run/pocket-id/pocket-id.env ]]; then
+    set -a
+    # shellcheck disable=SC1091
+    source /run/pocket-id/pocket-id.env
+    set +a
+else
+    bashio::log.fatal "Umgebungsdatei /run/pocket-id/pocket-id.env fehlt! Abbruch."
+    exit 1
+fi
+
+PUID="${PUID:-1000}"
+PGID="${PGID:-1000}"
+DATA_DIR="${POCKET_ID_DATA_DIR}"
+
+bashio::log.info "Starte Pocket ID Server als UID=${PUID}, GID=${PGID} in ${DATA_DIR}..."
+
+cd /app
+
+# Falls PUID=0 (root), direkt ausführen, sonst sauber via su-exec droppen
+if [[ "${PUID}" -eq 0 ]]; then
+    exec /app/pocket-id
+else
+    exec su-exec "${PUID}:${PGID}" /app/pocket-id
+fi

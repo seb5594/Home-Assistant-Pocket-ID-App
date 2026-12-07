@@ -1,0 +1,330 @@
+---
+configuration:
+  app_url:
+    name: Anwendungs-URL (APP_URL)
+    description: >-
+      Öffentliche URL, unter der Pocket ID erreichbar ist (z.B. https://id.example.com) ohne
+      abschließenden Schrägstrich. WebAuthn-Passkeys sind fest an diese Domain gebunden!
+  encryption_key:
+    name: Verschlüsselungsschlüssel (ENCRYPTION_KEY)
+    description: >-
+      Mindestens 16 Bytes (empfohlen: 32-Byte Base64-String). Verschlüsselt Token-Signing-Keys.
+      Bleibt das Feld leer, wird automatisch ein sicherer Schlüssel erzeugt und gespeichert.
+  encryption_key_file:
+    name: Verschlüsselungsschlüssel-Datei (ENCRYPTION_KEY_FILE)
+    description: Optionaler Dateipfad zum Encryption-Key (überschreibt encryption_key).
+  puid:
+    name: Prozess Benutzer-ID (PUID)
+    description: Linux-UID für den rootless Betrieb von Pocket ID (Standard 1000).
+  pgid:
+    name: Prozess Gruppen-ID (PGID)
+    description: Linux-GID für den rootless Betrieb von Pocket ID (Standard 1000).
+  auto_migrate_from_v2:
+    name: Automatische Migration von Pocket ID v2
+    description: >-
+      Erkennt bestehende Daten aus einschmidt's Pocket ID v2 Add-on und übernimmt Datenbank,
+      Uploads und Schlüssel zerstörungsfrei inkl. Pre-Migration-Snapshot.
+  inject_footer_branding:
+    name: Footer-Info & Support-Links einblenden
+    description: >-
+      Fügt Entwickler-Infos, Support-Button (PayPal) und Home-Assistant-Hub-Links in den
+      Footer der Startseite und des Dashboards ein.
+  port:
+    name: HTTP-Port (PORT)
+    description: Direkter TCP-Port von Pocket ID (Standard 1411).
+  host:
+    name: Bind-Adresse (HOST)
+    description: Netzwerk-Interface IP-Adresse (Standard 0.0.0.0).
+  internal_app_url:
+    name: Interne Anwendungs-URL (INTERNAL_APP_URL)
+    description: Optionale interne Basis-URL für OIDC-Discovery-Endpunkte (Token, JWKS, Userinfo).
+  trust_proxy:
+    name: Reverse Proxy vertrauen (TRUST_PROXY)
+    description: >-
+      Kommagetrennte Proxy-IPs/CIDRs oder "true", um X-Forwarded-For / X-Real-IP auszuwerten.
+  trusted_platform:
+    name: Trusted Platform Header (TRUSTED_PLATFORM)
+    description: Header-Name für die echte Client-IP (z.B. CF-Connecting-IP bei Cloudflare).
+  proxy_protocol:
+    name: PROXY-Protokoll (PROXY_PROTOCOL)
+    description: Kommagetrennte Loadbalancer-IPs oder "true"/"false" für HAProxy PROXY-Protokoll.
+  unix_socket:
+    name: Unix-Socket Pfad (UNIX_SOCKET)
+    description: Optionaler Unix-Socket anstelle von TCP HOST:PORT.
+  unix_socket_mode:
+    name: Unix-Socket Berechtigungen (UNIX_SOCKET_MODE)
+    description: Oktale Dateirechte für den Unix-Socket (z.B. 0660).
+  systemd_socket:
+    name: Systemd Socket-Aktivierung (SYSTEMD_SOCKET)
+    description: Aktiviert Systemd Socket Activation (nicht kombinierbar mit unix_socket).
+  tls_cert_file:
+    name: TLS-Zertifikatsdatei (TLS_CERT_FILE)
+    description: Optionaler Pfad zum PEM-Zertifikat (z.B. /ssl/fullchain.pem) für direktes HTTPS.
+  tls_key_file:
+    name: TLS-Schlüsseldatei (TLS_KEY_FILE)
+    description: Optionaler Pfad zum privaten PEM-Schlüssel (z.B. /ssl/privkey.pem).
+  tls_cert:
+    name: Inline TLS-Zertifikat (TLS_CERT)
+    description: PEM-Zertifikat direkt als Textwert.
+  tls_key:
+    name: Inline TLS-Schlüssel (TLS_KEY)
+    description: Privater PEM-Schlüssel direkt als Textwert.
+  local_ipv6_ranges:
+    name: Lokale IPv6-Bereiche (LOCAL_IPV6_RANGES)
+    description: Kommagetrennte IPv6-CIDRs, die als lokales Netzwerk behandelt werden.
+  actors_port:
+    name: Interner Actors UDP-Port (ACTORS_PORT)
+    description: UDP-Port für die interne Pocket ID v3 Task-Runtime (Standard 1414).
+  actors_host:
+    name: Interner Actors Host (ACTORS_HOST)
+    description: Bind-Adresse der internen Task-Runtime (Standard 0.0.0.0).
+  db_connection_string:
+    name: Datenbank-Verbindungszeichenfolge (DB_CONNECTION_STRING)
+    description: >-
+      Leer lassen für verwaltetes SQLite im App-Konfigurationsordner oder PostgreSQL-URL angeben
+      (postgres://user:pass@host:5432/pocketid).
+  db_connection_string_file:
+    name: Datenbank-Verbindungsdatei (DB_CONNECTION_STRING_FILE)
+    description: Optionaler Dateipfad mit dem Datenbank-Connection-String.
+  file_backend:
+    name: Datei-Speicher-Backend (FILE_BACKEND)
+    description: Speicherort für Avatare und Logos (filesystem, database oder s3).
+  upload_path:
+    name: Upload-Pfad (UPLOAD_PATH)
+    description: Benutzerdefinierter Upload-Ordner oder S3-Key-Präfix.
+  s3_bucket:
+    name: S3 Bucket-Name (S3_BUCKET)
+    description: Name des S3-Buckets (wenn file_backend = s3).
+  s3_region:
+    name: S3 Region (S3_REGION)
+    description: AWS/S3-Region.
+  s3_endpoint:
+    name: S3 Endpunkt-URL (S3_ENDPOINT)
+    description: Eigener S3-kompatibler Endpunkt (MinIO, Cloudflare R2, Garage usw.).
+  s3_access_key_id:
+    name: S3 Access Key ID (S3_ACCESS_KEY_ID)
+    description: Zugangs-ID für den S3-Speicher.
+  s3_secret_access_key:
+    name: S3 Secret Access Key (S3_SECRET_ACCESS_KEY)
+    description: Geheimer Zugriffsschlüssel für S3.
+  s3_secret_access_key_file:
+    name: S3 Secret Access Key Datei
+    description: Optionaler Dateipfad mit dem S3 Secret Access Key.
+  s3_force_path_style:
+    name: S3 Path-Style erzwingen (S3_FORCE_PATH_STYLE)
+    description: Pfad-basierte Bucket-URLs verwenden (erforderlich für MinIO).
+  s3_disable_default_integrity_checks:
+    name: S3 Standard-Integritätsprüfungen deaktivieren
+    description: Deaktiviert neuere AWS-SDK-Checksummen für inkompatible S3-Anbieter.
+  allow_downgrade:
+    name: Datenbank-Downgrade erlauben (ALLOW_DOWNGRADE)
+    description: Erlaubt den Start einer älteren Version auf einer bereits migrierten Datenbank.
+  dismiss_sqlite_storage_warning:
+    name: SQLite-Netzwerkspeicher-Warnung ausblenden
+    description: Blendet die Warnung im Admin-UI aus, falls SQLite auf einem Netzlaufwerk liegt.
+  allow_insecure_callback_urls:
+    name: Unsichere HTTP Callback-URLs erlauben
+    description: Erlaubt http:// OIDC Redirect-URIs außerhalb von localhost.
+  disable_rate_limiting:
+    name: Integriertes Rate-Limiting deaktivieren
+    description: Deaktiviert Rate-Limits (nur aktivieren, wenn dein Reverse Proxy dies übernimmt).
+  static_api_key:
+    name: Statischer Admin-API-Schlüssel (STATIC_API_KEY)
+    description: Optionaler deklarativer Admin-API-Key (mindestens 16 Zeichen).
+  static_api_key_file:
+    name: Statischer API-Schlüssel Datei
+    description: Optionaler Dateipfad zum statischen API-Key.
+  audit_log_retention_days:
+    name: Audit-Log Aufbewahrungsdauer (Tage)
+    description: Anzahl der Tage, wie lange Audit-Log-Einträge gespeichert werden (Standard 90).
+  outbound_allowed_hosts_scim:
+    name: Erlaubte ausgehende Hosts - SCIM
+    description: Erlaubte Ziele für SCIM-Provisioning (Standard private,loopback).
+  outbound_allowed_hosts_backchannel_logout:
+    name: Erlaubte ausgehende Hosts - Back-Channel Logout
+    description: Erlaubte Ziele für OIDC Back-Channel Logout URLs.
+  outbound_allowed_hosts_federated_jwks:
+    name: Erlaubte ausgehende Hosts - Federated JWKS
+    description: Erlaubte Ziele für föderierte Client-JWKS-URLs.
+  outbound_allowed_hosts_client_logo:
+    name: Erlaubte ausgehende Hosts - Client-Logos
+    description: Erlaubte Ziele für das Laden von OIDC-Client-Logos.
+  outbound_allowed_hosts_client_metadata:
+    name: Erlaubte ausgehende Hosts - Client-Metadaten
+    description: Erlaubte Ziele für Client-ID-Metadatendokumente.
+  outbound_allowed_hosts_ldap_picture:
+    name: Erlaubte ausgehende Hosts - LDAP-Profilbilder
+    description: Erlaubte Ziele für LDAP-Profilbild-URLs.
+  maxmind_license_key:
+    name: MaxMind GeoLite2 Lizenzschlüssel
+    description: Kostenloser MaxMind-Key für GeoIP-Standorte im Audit-Log.
+  maxmind_license_key_file:
+    name: MaxMind Lizenzschlüssel-Datei
+    description: Optionaler Dateipfad zum MaxMind-Lizenzschlüssel.
+  geolite_db_path:
+    name: GeoLite2 Datenbank-Pfad
+    description: Benutzerdefinierter Pfad für GeoLite2-City.mmdb.
+  geolite_db_url:
+    name: GeoLite2 Download-URL
+    description: Eigene Download-URL (%s wird durch den Lizenzschlüssel ersetzt).
+  cloudflare_location_headers:
+    name: Cloudflare Standort-Header nutzen
+    description: Liest Land/Stadt aus CF-IPCountry und CF-IPCity statt GeoLite2.
+  log_level:
+    name: Log-Level (LOG_LEVEL)
+    description: Detailgrad der Protokollierung (debug, info, warn, error).
+  log_json:
+    name: JSON-Logformat (LOG_JSON)
+    description: Gibt Logs strukturiert als JSON aus.
+  log_query_args:
+    name: Datenbank-Query-Parameter loggen
+    description: Protokolliert SQL-Parameter im Debug-Log (enthält personenbezogene Daten!).
+  analytics_disabled:
+    name: Täglichen Instanz-Heartbeat deaktivieren
+    description: Deaktiviert den anonymen täglichen Zähler aktiver Instanzen.
+  version_check_disabled:
+    name: Upstream GitHub-Versionsprüfung deaktivieren
+    description: Deaktiviert die interne Prüfung auf neue Pocket ID GitHub-Releases.
+  icon_library_url:
+    name: OIDC-Client Icon-Bibliothek URL
+    description: Eigener Mirror für selfh.st Icons oder "disabled" zum Deaktivieren.
+  ui_config_disabled:
+    name: UI-Einstellungen per Umgebungsvariablen überschreiben
+    description: Sperrt die Konfiguration im Admin-UI und steuert alles deklarativ über untenstehende Optionen.
+  app_name:
+    name: Angezeigter Anwendungsname (APP_NAME)
+    description: Eigener Titel auf der Login-Seite (wenn ui_config_disabled aktiv ist).
+  session_duration:
+    name: Sitzungsdauer in Minuten (SESSION_DURATION)
+    description: Gültigkeit einer Web-Sitzung in Minuten (Standard 60).
+  emails_verified:
+    name: E-Mail-Adressen als verifiziert markieren
+    description: Behandelt Benutzer-E-Mail-Adressen automatisch als verifiziert.
+  disable_animations:
+    name: UI-Animationen deaktivieren
+    description: Deaktiviert Übergänge und Animationen in der Weboberfläche.
+  allow_own_account_edit:
+    name: Eigenes Profil bearbeiten erlauben
+    description: Erlaubt Benutzern das Bearbeiten der eigenen Kontodaten.
+  allow_user_signups:
+    name: Selbstregistrierung von Benutzern
+    description: Steuert die Registrierung neuer Konten (disabled, withToken oder open).
+  signup_default_user_group_ids:
+    name: Standard-Benutzergruppen bei Registrierung
+    description: Kommagetrennte Gruppen-IDs für neu registrierte Benutzer.
+  signup_default_custom_claims:
+    name: Standard Custom Claims bei Registrierung (JSON)
+    description: JSON-Array mit Standard-Claims für neue Benutzer.
+  require_user_email:
+    name: E-Mail-Adresse für Benutzer erforderlich
+    description: Erzwingt eine E-Mail-Adresse bei Benutzerkonten.
+  email_verification_enabled:
+    name: E-Mail-Verifizierung aktivieren
+    description: Verlangt eine Bestätigung der E-Mail-Adresse per SMTP.
+  smtp_host:
+    name: SMTP-Server Host
+    description: Hostname des ausgehenden Mailservers.
+  smtp_port:
+    name: SMTP-Server Port
+    description: SMTP-Port (z.B. 587 für STARTTLS, 465 für TLS, 25 unverschlüsselt).
+  smtp_from:
+    name: SMTP-Absenderadresse (From)
+    description: Absenderadresse für System-E-Mails.
+  smtp_user:
+    name: SMTP-Benutzername
+    description: Benutzername für die SMTP-Authentifizierung.
+  smtp_password:
+    name: SMTP-Passwort
+    description: Passwort für die SMTP-Authentifizierung.
+  smtp_tls:
+    name: SMTP TLS-Modus
+    description: Verschlüsselungsmodus (none, starttls oder tls).
+  smtp_skip_cert_verify:
+    name: SMTP TLS-Zertifikatsprüfung überspringen
+    description: Erlaubt selbstsignierte Zertifikate auf dem SMTP-Server.
+  email_login_notification_enabled:
+    name: E-Mail bei Anmeldung von neuem Gerät
+    description: Sendet eine Warnung bei Login von einem unbekannten Gerät.
+  email_one_time_access_as_admin_enabled:
+    name: Einmal-Zugangslinks per E-Mail für Admins
+    description: Erlaubt Admins Einmal-Login-Links per E-Mail.
+  email_one_time_access_as_unauthenticated_enabled:
+    name: Einmal-Zugangslinks per E-Mail für Benutzer
+    description: Erlaubt regulären Benutzern Einmal-Login-Links per E-Mail.
+  email_api_key_expiration_enabled:
+    name: E-Mail-Warnung vor Ablauf von API-Keys
+    description: Benachrichtigt rechtzeitig vor dem Ablaufen eines API-Schlüssels.
+  ldap_enabled:
+    name: LDAP-Synchronisation aktivieren
+    description: Aktiviert die regelmäßige Synchronisation von Benutzern und Gruppen per LDAP.
+  ldap_url:
+    name: LDAP-Server URL
+    description: LDAP- oder LDAPS-Verbindungs-URL (z.B. ldaps://ldap.example.com:636).
+  ldap_bind_dn:
+    name: LDAP Bind-DN
+    description: Distinguished Name für die LDAP-Anmeldung.
+  ldap_bind_password:
+    name: LDAP Bind-Passwort
+    description: Passwort für den LDAP Bind-DN.
+  ldap_base:
+    name: LDAP Such-Basis-DN
+    description: Basis-DN für Benutzer- und Gruppensuchen (z.B. dc=example,dc=com).
+  ldap_user_search_filter:
+    name: LDAP Benutzer-Suchfilter
+    description: LDAP-Filter für Benutzer (Standard (objectClass=person)).
+  ldap_user_group_search_filter:
+    name: LDAP Gruppen-Suchfilter
+    description: LDAP-Filter für Gruppen (Standard (objectClass=groupOfNames)).
+  ldap_skip_cert_verify:
+    name: LDAP TLS-Zertifikatsprüfung überspringen
+    description: Erlaubt selbstsignierte Zertifikate bei LDAPS.
+  ldap_soft_delete_users:
+    name: Fehlende LDAP-Benutzer nur deaktivieren (Soft-Delete)
+    description: Deaktiviert im LDAP gelöschte Benutzer statt sie endgültig zu entfernen.
+  ldap_attribute_user_unique_identifier:
+    name: LDAP Attribut - Eindeutige Benutzer-ID
+    description: LDAP-Attribut für unveränderliche Benutzer-ID (z.B. entryUUID).
+  ldap_attribute_user_username:
+    name: LDAP Attribut - Benutzername
+    description: LDAP-Attribut für den Benutzernamen (Standard uid).
+  ldap_attribute_user_email:
+    name: LDAP Attribut - E-Mail
+    description: LDAP-Attribut für die E-Mail-Adresse (Standard mail).
+  ldap_attribute_user_first_name:
+    name: LDAP Attribut - Vorname
+    description: LDAP-Attribut für den Vornamen (Standard givenName).
+  ldap_attribute_user_last_name:
+    name: LDAP Attribut - Nachname
+    description: LDAP-Attribut für den Nachnamen (Standard sn).
+  ldap_attribute_user_profile_picture:
+    name: LDAP Attribut - Profilbild
+    description: Optionales LDAP-Attribut für Avatar-Daten oder -URL.
+  ldap_attribute_group_member:
+    name: LDAP Attribut - Gruppenmitglied
+    description: LDAP-Attribut für Gruppenmitglieder (Standard member).
+  ldap_attribute_group_unique_identifier:
+    name: LDAP Attribut - Eindeutige Gruppen-ID
+    description: LDAP-Attribut für unveränderliche Gruppen-ID (Standard entryUUID).
+  ldap_attribute_group_name:
+    name: LDAP Attribut - Gruppenname
+    description: LDAP-Attribut für den Gruppennamen (Standard cn).
+  ldap_attribute_admin_group:
+    name: LDAP Admin-Gruppenname
+    description: Mitglieder dieser LDAP-Gruppe erhalten automatisch Admin-Rechte.
+  metrics_enabled:
+    name: Prometheus-Metriken aktivieren (METRICS_ENABLED)
+    description: Aktiviert den OpenTelemetry/Prometheus-Metrik-Endpunkt.
+  tracing_enabled:
+    name: Distributed Tracing aktivieren (TRACING_ENABLED)
+    description: Aktiviert den OpenTelemetry Trace-Export.
+  otel_exporter_otlp_endpoint:
+    name: OTLP Exporter Endpunkt
+    description: OpenTelemetry Collector Endpunkt-URL (z.B. http://otel-collector:4317).
+  otel_exporter_otlp_protocol:
+    name: OTLP Exporter Protokoll
+    description: Transportprotokoll für OpenTelemetry (grpc oder http/protobuf).
+  custom_env_vars:
+    name: Benutzerdefinierte Umgebungsvariablen (1..N)
+    description: >-
+      Beliebig viele zusätzliche Pocket-ID Umgebungsvariablen (Name + Wert) hinzufügen.
+      Überschreiben bei Namensgleichheit die oben gesetzten Standardwerte.

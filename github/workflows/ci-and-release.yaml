@@ -1,0 +1,59 @@
+---
+name: Build, Test & Release Pocket ID App
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "pocket-id/**"
+      - ".github/workflows/**"
+      - ".github/scripts/**"
+      - "project.json"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "Publish multi-arch images to GHCR"
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+  packages: write
+  attestations: write
+  id-token: write
+
+jobs:
+  # 1. Adaption der zentralen seb5594/hass-workflows Pipeline (Linting, Validierung, Matrix)
+  hass-workflows:
+    uses: seb5594/hass-workflows/.github/workflows/addon-ci.yaml@main
+    with:
+      addon_path: "pocket-id"
+      stage: "experimental"
+      publish: ${{ github.event_name != 'pull_request' && (github.event.inputs.release != 'false') }}
+    secrets: inherit
+
+  # 2. Dedizierte Multi-Arch Runtime & Migration Verification Tests
+  runtime-verification:
+    name: Fail-Safe Migration & Runtime Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install Test Dependencies
+        run: |
+          python -m pip install --upgrade pip pytest pyyaml
+
+      - name: Run Unit, Migration, Version & Footer-Injection Tests
+        run: |
+          pytest -v .github/tests/
