@@ -1,4 +1,5 @@
 #!/command/with-contenv bashio
+# shellcheck shell=bash
 set -Eeuo pipefail
 
 CONFIG_DIR="/config"
@@ -33,7 +34,8 @@ fi
 # Import only on first installation. The mapped /backup is read-only and the importer stages,
 # decrypts, validates and atomically installs data without touching the source archive.
 if [[ ! -e "${DATA_DIR}" ]] && [[ "$(bashio::config 'auto_migrate_from_v2' 'true')" == "true" ]]; then
-    export MIGRATION_BACKUP_PASSWORD="$(bashio::config 'migration_backup_password' '')"
+    MIGRATION_BACKUP_PASSWORD="$(bashio::config 'migration_backup_password' '')"
+    export MIGRATION_BACKUP_PASSWORD
     python3 /usr/local/bin/pocket-id-migrate.py \
         --backup-dir /backup \
         --target "${DATA_DIR}" \

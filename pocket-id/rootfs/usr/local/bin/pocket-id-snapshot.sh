@@ -1,4 +1,5 @@
 #!/command/with-contenv bashio
+# shellcheck shell=bash
 set -Eeuo pipefail
 
 DATA_DIR="${1:-/config/pocket-id}"

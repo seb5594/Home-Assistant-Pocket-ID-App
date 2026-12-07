@@ -1,4 +1,5 @@
 #!/command/with-contenv bashio
+# shellcheck shell=bash
 # ==============================================================================
 # Home Assistant App: Pocket ID (Next / v3)
 # Startet Pocket ID Fail-Safe, rootless (PUID/PGID) mit automatischer Migration
