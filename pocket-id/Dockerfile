@@ -3,9 +3,9 @@ ARG BUILD_FROM=ghcr.io/seb5594/home-assistant-base:3.25
 ARG BUILD_VERSION=3.0.0-dev.20261207.5
 ARG VITE_PLUS_IMAGE=ghcr.io/voidzero-dev/vite-plus:1.7.0@sha256:dcdbe5282b3c2087fec3f5e38272b8e04939f1ef5c565b8bfec0cbfb66f238ae
 ARG UPSTREAM_TAG=next
-ARG UPSTREAM_REF=main
-ARG UPSTREAM_VERSION=unknown
-ARG UPSTREAM_IMAGE_DIGEST=sha256:e7136475b2621be7bc5b69987c5237e3d149ec739e4d6cf359ded8c395aa7ef7
+ARG UPSTREAM_REF=35881c539b29259206c4bf82213c840cb8b5a79b
+ARG UPSTREAM_VERSION=v2.19.2-next
+ARG UPSTREAM_IMAGE_DIGEST=sha256:0e124bcc761f89e2956ca5755e15e93782d5ce9a8ddca7f278de4bb00c8da123
 ARG GO_VERSION=1.27.4
 ARG GO_SHA256_AMD64=7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840
 ARG GO_SHA256_ARM64=3392582988a273a87ab5043ee1b2c9c17a2c3c00580bf9326c47a2e0aaaeac92
@@ -23,7 +23,13 @@ RUN apk add --no-cache ca-certificates git \
     && git -C /src checkout --detach FETCH_HEAD \
     && test "$(git -C /src rev-parse HEAD)" = "${UPSTREAM_REF}" \
     && mkdir -p /src-export \
-    && git -C /src archive HEAD | tar -x -C /src-export
+    && git -C /src archive HEAD | tar -x -C /src-export \
+    && if grep -Fq 'func upgradeLegacyDatabase' /src-export/backend/internal/bootstrap/upgrade_tool_bootstrap.go \
+       && grep -Fq 'legacyMigrationsTable = "schema_migrations"' /src-export/backend/internal/bootstrap/upgrade_tool_bootstrap.go; then \
+         printf '%s\n' true > /upstream-has-v2-upgrader; \
+       else \
+         printf '%s\n' false > /upstream-has-v2-upgrader; \
+       fi
 
 FROM --platform=$BUILDPLATFORM ${VITE_PLUS_IMAGE} AS frontend-builder
 ENV CI=true
@@ -120,8 +126,15 @@ RUN apk add --no-cache \
 
 ENV PYTHONPATH=/opt/python PYTHONUNBUFFERED=1
 COPY --from=backend-builder /out/pocket-id /app/pocket-id
+COPY --from=upstream-source /upstream-has-v2-upgrader /app/upstream-has-v2-upgrader
 COPY rootfs /
 RUN printf '%s\n' "${UPSTREAM_VERSION}" > /app/upstream-version \
+    && if { [ "${BUILD_ARCH}" = "amd64" ] || [ "${BUILD_ARCH}" = "aarch64" ]; } \
+       && [ "$(cat /app/upstream-has-v2-upgrader)" = "true" ]; then \
+         printf '%s\n' true > /app/upstream-v2-upgrade-supported; \
+       else \
+         printf '%s\n' false > /app/upstream-v2-upgrade-supported; \
+       fi \
     && chmod 0755 /app/pocket-id \
     && chmod +x /usr/local/bin/*.sh /usr/local/bin/*.py \
     && find /etc/s6-overlay -type f \( -name run -o -name finish -o -name up \) -exec chmod +x {} \;

@@ -35,6 +35,15 @@ if [[ -s "${NORMALIZED_OPTIONS_FILE}" ]]; then
     OPTIONS_FILE="${NORMALIZED_OPTIONS_FILE}"
 fi
 
+# The upstream image currently labels its v3 source with a stale v2 .version value. Permit a
+# v2 database only when the exact source contains the official upgrader and its architecture
+# has a pinned upstream upgrade-tool checksum. Other builds keep the strict version comparison.
+MIGRATION_COMPATIBILITY_ARGS=()
+if [[ -f /app/upstream-v2-upgrade-supported ]] \
+    && [[ "$(cat /app/upstream-v2-upgrade-supported)" == "true" ]]; then
+    MIGRATION_COMPATIBILITY_ARGS+=(--supports-v2-upgrade)
+fi
+
 # Restore explicitly before migration so this path can never merge data sets.
 RESTORE_SNAPSHOT="$(bashio::config 'migration.restore_snapshot' '')"
 if [[ -n "${RESTORE_SNAPSHOT}" ]]; then
@@ -60,6 +69,7 @@ if [[ "$(bashio::config 'migration.import_backup' 'true')" == "true" && ! -e "${
         --options "${OPTIONS_FILE}" \
         --source-server-version "$(bashio::config 'migration.source_version' '')" \
         --upstream-version "$(cat /app/upstream-version)" \
+        "${MIGRATION_COMPATIBILITY_ARGS[@]}" \
         --runtime-options "${MIGRATED_OPTIONS_FILE}"
     unset MIGRATION_BACKUP_PASSWORD
     bashio::log.info "Legacy backup import step completed."
@@ -97,6 +107,7 @@ if [[ -f "${DATA_DIR}/.migration-source.json" ]]; then
         --check-compatibility \
         --target "${DATA_DIR}" \
         --upstream-version "${UPSTREAM_VERSION}" \
+        "${MIGRATION_COMPATIBILITY_ARGS[@]}" \
         --source-server-version "$(bashio::config 'migration.source_version' '')"
 fi
 

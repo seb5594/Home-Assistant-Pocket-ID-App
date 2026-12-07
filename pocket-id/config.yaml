@@ -1,18 +1,17 @@
----
 name: Pocket ID (Experimental v3)
-version: "3.0.0-dev.20261207.5"
+version: 3.0.0-dev.20261208
 slug: pocket-id
-description: >-
-  Experimental Pocket ID development build with rootless execution, complete upstream environment
-  configuration, and a non-destructive Supervisor backup importer for the legacy v2 add-on.
+description: Experimental Pocket ID development build with rootless execution, complete
+  upstream environment configuration, and a non-destructive Supervisor backup importer
+  for the legacy v2 add-on.
 url: https://github.com/seb5594/Home-Assistant-Pocket-ID-App
 image: ghcr.io/seb5594/hass-pocket-id-app
 arch:
-  - amd64
-  - aarch64
-  - armv7
-  - armhf
-  - i386
+- amd64
+- aarch64
+- armv7
+- armhf
+- i386
 stage: experimental
 startup: services
 boot: auto
@@ -22,46 +21,44 @@ ingress_port: 1412
 ingress_entry: /
 panel_icon: mdi:key-chain-variant
 panel_title: Pocket ID
-webui: "[PROTO:http]://[HOST]:[PORT:1411]"
-watchdog: "http://[HOST]:[PORT:1411]/healthz"
+webui: '[PROTO:http]://[HOST]:[PORT:1411]'
+watchdog: http://[HOST]:[PORT:1411]/healthz
 ports:
   1411/tcp: 5594
   1414/udp: null
 ports_description:
-  1411/tcp: Pocket ID web UI and OIDC/OAuth2 endpoints (host port 5594, container port 1411)
+  1411/tcp: Pocket ID web UI and OIDC/OAuth2 endpoints (host port 5594, container
+    port 1411)
   1414/udp: Embedded Francis runtime cluster port (optional)
 map:
-  - type: addon_config
-    read_only: false
-  - type: backup
-    read_only: true
-  - type: ssl
-    read_only: true
+- type: addon_config
+  read_only: false
+- type: backup
+  read_only: true
+- type: ssl
+  read_only: true
 backup: hot
-
 options:
-  # Compact end-user form. Hidden upstream settings remain available through
-  # custom_env_vars; legacy saved values are converted on the first start.
   log:
     level: info
     json_format: false
     database_query_parameters: false
     accept_sqlite_warning: false
-  app_url: "http://localhost:1411"
+  app_url: http://localhost:1411
   trust_proxy: false
   maxmind:
-    license_key: ""
-    license_key_file: ""
-    database_path: ""
-    download_url: ""
+    license_key: ''
+    license_key_file: ''
+    database_path: ''
+    download_url: ''
     cloudflare_headers: false
-  icon_library_url: ""
+  icon_library_url: ''
   migration:
     import_backup: true
-    backup_file: ""
-    backup_password: ""
-    source_version: ""
-    restore_snapshot: ""
+    backup_file: ''
+    backup_password: ''
+    source_version: ''
+    restore_snapshot: ''
   custom_env_vars: []
 schema:
   log:
@@ -85,5 +82,5 @@ schema:
     source_version: str?
     restore_snapshot: str?
   custom_env_vars:
-    - name: match(^[A-Z_][A-Z0-9_]*$)
-      value: str
+  - name: match(^[A-Z_][A-Z0-9_]*$)
+    value: str

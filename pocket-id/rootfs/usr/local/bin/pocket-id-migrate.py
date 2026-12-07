@@ -627,7 +627,8 @@ def version_parts(value: str):
     return (int(major), int(minor), int(patch)), prerelease
 
 
-def ensure_compatible_versions(source_version: str, upstream_version: str) -> None:
+def ensure_compatible_versions(source_version: str, upstream_version: str,
+                               supports_v2_upgrade: bool = False) -> None:
     """Fail before extraction if a legacy database would be opened by an older server."""
     if not source_version.strip():
         raise MigrationError(
@@ -638,6 +639,12 @@ def ensure_compatible_versions(source_version: str, upstream_version: str) -> No
         raise MigrationError("The bundled Pocket ID server version is unavailable; no backup data was imported.")
     source_numbers, source_suffix = version_parts(source_version)
     target_numbers, target_suffix = version_parts(upstream_version)
+    if source_numbers[0] == 2 and target_numbers[0] == 2 and supports_v2_upgrade:
+        log(
+            "The bundled Pocket ID source includes its verified v2-to-v3 database upgrader; "
+            f"Pocket ID {source_version} will be upgraded by that tool on first startup."
+        )
+        return
     is_older = target_numbers < source_numbers or (
         target_numbers == source_numbers and source_suffix is None and target_suffix is not None
     ) or (target_numbers == source_numbers and source_suffix and target_suffix and source_suffix != target_suffix)
@@ -649,7 +656,8 @@ def ensure_compatible_versions(source_version: str, upstream_version: str) -> No
         )
 
 
-def ensure_compatible_upgrade(data_dir: Path, upstream_version: str, source_server_version: str = ""):
+def ensure_compatible_upgrade(data_dir: Path, upstream_version: str, source_server_version: str = "",
+                              supports_v2_upgrade: bool = False):
     """Block a legacy import from starting on an older/unverifiable Pocket ID server build."""
     source_metadata = data_dir / ".migration-source.json"
     if not source_metadata.is_file():
@@ -664,7 +672,7 @@ def ensure_compatible_upgrade(data_dir: Path, upstream_version: str, source_serv
             "to the exact version shown in the old add-on logs before starting this database."
         )
     log(f"Checking database compatibility: source Pocket ID {source_version}, bundled server {upstream_version}.")
-    ensure_compatible_versions(source_version, upstream_version)
+    ensure_compatible_versions(source_version, upstream_version, supports_v2_upgrade)
 
 
 def import_backup(backup_dir: Path, target: Path, selected: str, password: str,
@@ -731,10 +739,13 @@ def main() -> int:
     parser.add_argument("--source-server-version", default="")
     parser.add_argument("--check-compatibility", action="store_true")
     parser.add_argument("--upstream-version", default="")
+    parser.add_argument("--supports-v2-upgrade", action="store_true",
+                        help="the pinned server source contains the v2-to-v3 database upgrader")
     args = parser.parse_args()
     if args.check_compatibility:
         ensure_compatible_upgrade(
             Path(args.target), args.upstream_version, args.source_server_version,
+            args.supports_v2_upgrade,
         )
         return 0
     options_path = Path(args.options)
@@ -774,7 +785,7 @@ def main() -> int:
         except OSError:
             upstream_version = ""
     log("Checking source and bundled Pocket ID versions before importing any backup data.")
-    ensure_compatible_versions(source_server_version, upstream_version)
+    ensure_compatible_versions(source_server_version, upstream_version, args.supports_v2_upgrade)
 
     result = import_backup(
         Path(args.backup_dir), target, args.selected, password,

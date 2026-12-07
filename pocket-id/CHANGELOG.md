@@ -1,5 +1,50 @@
 # Changelog
 
+## 3.0.0-dev.20261208 (2026-12-07 23:01 UTC)
+
+- Upstream image: ghcr.io/pocket-id/pocket-id:next (v2.19.2-next)
+- Image digest: sha256:0e124bcc761f89e2956ca5755e15e93782d5ce9a8ddca7f278de4bb00c8da123
+- Source: [35881c539b29](https://github.com/pocket-id/pocket-id/commit/35881c539b29259206c4bf82213c840cb8b5a79b)
+
+### Upstream commits
+- [a3054b5](https://github.com/pocket-id/pocket-id/commit/a3054b557146a91f7479b06d5d20719132812a53) chore(translations): update translations via Crowdin (@pocket-id-bot[bot])
+- [32a848c](https://github.com/pocket-id/pocket-id/commit/32a848c867031061203aa760a52c26ac009b0c89) fix: hide the granted scopes after signing in with the panel layout (@stonith404)
+- [eceb765](https://github.com/pocket-id/pocket-id/commit/eceb76503aa540de09259cfd596e6ce8293972a6) chore: switch whatwg-url to its new module path (@stonith404)
+- [3492cd0](https://github.com/pocket-id/pocket-id/commit/3492cd0598ef83edb45ab23cd6f6fc078d897f12) fix: clarify login code, audit log and device sign-in texts and remove unused strings (@stonith404)
+- [7ac5a89](https://github.com/pocket-id/pocket-id/commit/7ac5a89ffc7067e1894051150194211cfb000344) chore: update dependencies (@stonith404)
+- [c75466f](https://github.com/pocket-id/pocket-id/commit/c75466f14f0d80146f77a908d77603ba32146386) chore: remove the vite peer dependency override (@stonith404)
+- [984bead](https://github.com/pocket-id/pocket-id/commit/984bead61f8b596a88bbd07d2d1293e7b4c61858) refactor: reduce the frontend bundle size (@stonith404)
+- [7679ec1](https://github.com/pocket-id/pocket-id/commit/7679ec184d3e82c04bc2923ed96e4a2be20b3118) fix: keep the account page working while the email is not verified yet (@stonith404)
+- [ffc4fda](https://github.com/pocket-id/pocket-id/commit/ffc4fda4882d5dc4c473ff0de2211819b62238fb) chore: update major dependencies (@stonith404)
+- [b76401c](https://github.com/pocket-id/pocket-id/commit/b76401c08235e2b1dcdcafc0c21111083ffc1763) fix: hide the developers tab until the email is verified (@stonith404)
+- [5b21782](https://github.com/pocket-id/pocket-id/commit/5b21782146e013e79cdb4bab4a13f91cc67177cd) test: cover verifying the email from the account page (@stonith404)
+- [af3aa12](https://github.com/pocket-id/pocket-id/commit/af3aa128ad2c28d7e3d6c37eb526ef71ca57c322) feat!: return API errors as RFC 9457 problem details (@stonith404)
+- [c42998a](https://github.com/pocket-id/pocket-id/commit/c42998a632ef6f5ecd24d9be2562f7a39b328cde) feat: forward the audit log to a SIEM (@stonith404)
+- [28e20f0](https://github.com/pocket-id/pocket-id/commit/28e20f09d0810781db1438c30a31cc22f75f5ecb) chore: upgrade the Pocket ID upgrade tool to v3.10.0 (@stonith404)
+- [757f9df](https://github.com/pocket-id/pocket-id/commit/757f9df9515d81e1596017d8f2426f7208b2ae99) test: ignore the audit log stream cursor when comparing exports (@stonith404)
+- [6b46c18](https://github.com/pocket-id/pocket-id/commit/6b46c18b80878c896e3b8c536e2a8e6410010bab) test: mock API errors as problem details (@stonith404)
+- [5534279](https://github.com/pocket-id/pocket-id/commit/5534279bc75b020d55428c9c091954d17dd8aab0) ci: wait for Postgres to accept TCP connections (@stonith404)
+- [c9dfcca](https://github.com/pocket-id/pocket-id/commit/c9dfcca25de5136ec7ef802fa89ab5cfc9f517fb) feat!: disallow insecure callback URLs by default (@stonith404)
+- [6f1f01a](https://github.com/pocket-id/pocket-id/commit/6f1f01a701f756f80fcd7499dba63ee024ec5600) feat: send Strict-Transport-Security when APP_URL uses HTTPS (@stonith404)
+- [51f7787](https://github.com/pocket-id/pocket-id/commit/51f7787552db25853812d0703f5730f3e2c9083d) feat: add MCP tools to list and delete signup links (@stonith404)
+- [4d45b18](https://github.com/pocket-id/pocket-id/commit/4d45b1891c4022ede107ae49627415ac7ab64b53) feat: add MCP tools for the application configuration (@stonith404)
+- [7a40025](https://github.com/pocket-id/pocket-id/commit/7a400255f7f8bb329d8a45ab50a4ae0ad9276175) feat: add MCP tools for OIDC claim mapping policies (@stonith404)
+- [6e86e35](https://github.com/pocket-id/pocket-id/commit/6e86e3577110908beae6765950d11c0fdfed6b42) feat: add MCP tools for user sessions (@stonith404)
+- [851faa4](https://github.com/pocket-id/pocket-id/commit/851faa48362a28a95682aa094cf3ab69b70ae9de) feat: add filters, locale and preferences to the MCP user tools (@stonith404)
+- [270fb17](https://github.com/pocket-id/pocket-id/commit/270fb17be64eb4390cf0735ac2ade3c9f1a6df76) feat: add MCP tools for APIs, their permissions and client access (@stonith404)
+- [fa4a24f](https://github.com/pocket-id/pocket-id/commit/fa4a24f9b91510e973e2c3696719701d441bb2aa) feat: add MCP tools for the allowed groups of OIDC clients and close gaps of the client tools (@stonith404)
+- [0f57255](https://github.com/pocket-id/pocket-id/commit/0f57255743e51fe8a9f5a523899561c06697f0b2) feat: add MCP tools for custom claims of users and groups (@stonith404)
+- [d37bdb3](https://github.com/pocket-id/pocket-id/commit/d37bdb3773b8a076fc7092c78a2f108aa6abf620) fix: reject unknown members and sort groups stably in the MCP group tools (@stonith404)
+- [6bb9fcc](https://github.com/pocket-id/pocket-id/commit/6bb9fcc76961f2a0c6f9dd10f90a7888ab7ddc43) feat: filter the MCP audit log search by several events and list oldest first (@stonith404)
+- [d815c57](https://github.com/pocket-id/pocket-id/commit/d815c57581ab4db5b5124762f697e50ca21caafb) feat: name the new tool areas in the MCP server instructions (@stonith404)
+- [35881c5](https://github.com/pocket-id/pocket-id/commit/35881c539b29259206c4bf82213c840cb8b5a79b) docs: point the docs links at the pages of the rewritten docs (@stonith404)
+
+### Home Assistant app fixes
+- Allow v2.19.3 backup import when the pinned upstream source contains Pocket ID's official v2-to-v3 database upgrader; the stale upstream `.version` label is no longer treated as the target database version.
+- Enable this migration path only on amd64 and aarch64, where upstream publishes checksum-pinned migration binaries. Unsupported legacy architectures stop before import and preserve the backup.
+
+Migration and upgrade safeguards are maintained by this Home Assistant app.
+
 ## 3.0.0-dev.20261207.5
 
 - Fixed startup failure caused by CRLF line endings in s6 service type files.

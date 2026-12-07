@@ -89,7 +89,7 @@ def test_manifest_options_translations_arches_and_official_pngs():
     build = yaml.safe_load((APP / "build.yaml").read_text(encoding="utf-8"))
     expected = {"amd64", "aarch64", "armv7", "armhf", "i386"}
     assert config["stage"] == "experimental"
-    assert config["version"] == "3.0.0-dev.20261207.5"
+    assert config["version"] == "3.0.0-dev.20261208"
     assert config["image"] == "ghcr.io/seb5594/hass-pocket-id-app"
     assert not config.get("hassio_api", False)
     assert set(config["options"]) == {
@@ -128,6 +128,9 @@ def test_manifest_options_translations_arches_and_official_pngs():
     assert "ghcr.io/seb5594/home-assistant-base:3.25" in dockerfile
     assert "TARGETARCH" in dockerfile and "TARGETVARIANT" in dockerfile
     assert "UPSTREAM_IMAGE_DIGEST" in dockerfile
+    assert "func upgradeLegacyDatabase" in dockerfile
+    assert "upstream-v2-upgrade-supported" in dockerfile
+    assert '[ "${BUILD_ARCH}" = "amd64" ]' in dockerfile
     assert "distroless" not in dockerfile.lower()
     assert not (ROOT / "github").exists()
 
@@ -595,12 +598,14 @@ def test_migration_rejects_traversal_and_corrupt_sqlite(tmp_path: Path):
     assert not corrupt_target.exists()
 
 
-def test_legacy_migration_always_blocks_older_upstream(tmp_path: Path):
+def test_legacy_migration_uses_verified_v2_to_v3_upgrader(tmp_path: Path):
     data = tmp_path / "pocket-id"
     data.mkdir()
     (data / ".migration-source.json").write_text(json.dumps({"source_server_version": "v2.19.3"}))
     with pytest.raises(migration.MigrationError, match="newer than this upstream build"):
         migration.ensure_compatible_upgrade(data, "v2.19.2-next")
+    migration.ensure_compatible_upgrade(data, "v2.19.2-next", supports_v2_upgrade=True)
+    migration.ensure_compatible_upgrade(data, "v2.19.2-next", "v2.19.3", supports_v2_upgrade=True)
     migration.ensure_compatible_upgrade(data, "v3.0.0-rc.1")
     with pytest.raises(migration.MigrationError, match="newer than this upstream build"):
         migration.ensure_compatible_upgrade(data, "v2.19.2-next")
@@ -610,6 +615,8 @@ def test_legacy_migration_always_blocks_older_upstream(tmp_path: Path):
     migration.ensure_compatible_upgrade(data, "v3.0.0-rc.1", source_server_version="v2.19.3")
     with pytest.raises(migration.MigrationError, match="Cannot safely compare"):
         migration.ensure_compatible_upgrade(data, "unknown", source_server_version="v2.19.3")
+    with pytest.raises(migration.MigrationError, match="newer than this upstream build"):
+        migration.ensure_compatible_upgrade(data, "v2.19.2-next", "v3.0.0", supports_v2_upgrade=True)
 
 
 def test_migration_preflight_requires_source_version_and_blocks_older_build_before_import():
@@ -618,6 +625,40 @@ def test_migration_preflight_requires_source_version_and_blocks_older_build_befo
     migration.ensure_compatible_versions("v2.19.3", "v3.0.0-rc.1")
     with pytest.raises(migration.MigrationError, match="newer than this upstream build"):
         migration.ensure_compatible_versions("v2.19.3", "v2.19.2-next")
+    migration.ensure_compatible_versions("v2.19.3", "v2.19.2-next", supports_v2_upgrade=True)
+    migration.ensure_compatible_versions("v2.19.3", "v3.0.0-rc.1", supports_v2_upgrade=False)
+
+
+def test_v2193_supervisor_backup_is_imported_only_for_supported_v3_upgrader(tmp_path: Path, monkeypatch, capsys):
+    database = tmp_path / "legacy.db"
+    backup = make_supervisor_backup(tmp_path / "backup", {
+        "data/pocket-id.db": make_db(database), "data/.encryption_key": b"legacy-key",
+    })
+    original_backup = backup.read_bytes()
+    target = tmp_path / "app" / "pocket-id"
+    target.parent.mkdir()
+    options = tmp_path / "options.json"
+    options.write_text("{}", encoding="utf-8")
+    def fake_supervisor_api(method, endpoint, payload=None):
+        if endpoint == "/addons/self/info":
+            return {"result": "ok", "data": {"options": {}}}
+        return {"result": "ok", "data": {}}
+
+    monkeypatch.setattr(migration, "supervisor_api_request", fake_supervisor_api)
+    monkeypatch.setattr(migration.sys, "argv", [
+        "pocket-id-migrate.py", "--backup-dir", str(backup.parent), "--target", str(target),
+        "--selected", backup.name, "--options", str(options), "--source-server-version", "v2.19.3",
+        "--upstream-version", "v2.19.2-next", "--supports-v2-upgrade",
+    ])
+
+    assert migration.main() == 0
+    assert (target / "pocket-id.db").is_file()
+    assert (target / ".encryption_key").read_bytes() == b"legacy-key"
+    assert json.loads((target / ".migration-source.json").read_text())[
+        "source_server_version"
+    ] == "v2.19.3"
+    assert backup.read_bytes() == original_backup
+    assert "will be upgraded by that tool on first startup" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize(
@@ -714,6 +755,8 @@ def test_rootless_bootstrap_and_service_order_are_explicit_and_fail_safe():
     assert "Bootstrap failed during" in bootstrap
     assert "large upload directories may take a while" in bootstrap
     assert "--upstream-version" in bootstrap
+    assert "upstream-v2-upgrade-supported" in bootstrap
+    assert "--supports-v2-upgrade" in bootstrap
     assert '! -e "${DATA_DIR}"' in bootstrap
     assert bootstrap.index("pocket-id-migrate.py") < bootstrap.index('mkdir -p "' + dollar + '{DATA_DIR}"')
     assert bootstrap.index("pocket-id-snapshot.py") < bootstrap.index("printf")
