@@ -6,6 +6,9 @@ CONFIG_DIR="/config"
 DATA_DIR="${CONFIG_DIR}/pocket-id"
 RUN_DIR="/run/pocket-id"
 ENV_FILE="${RUN_DIR}/pocket-id.env"
+OPTIONS_FILE="/data/options.json"
+MIGRATED_OPTIONS_FILE="${RUN_DIR}/migrated-options.json"
+NORMALIZED_OPTIONS_FILE="${RUN_DIR}/normalized-options.json"
 SECRET_DIR="${RUN_DIR}/secrets"
 mkdir -p "${RUN_DIR}" "${CONFIG_DIR}"
 if [[ -L "${CONFIG_DIR}" || -L "${DATA_DIR}" ]]; then
@@ -13,17 +16,18 @@ if [[ -L "${CONFIG_DIR}" || -L "${DATA_DIR}" ]]; then
     exit 1
 fi
 
-PUID="$(bashio::config 'puid' '1000')"
-PGID="$(bashio::config 'pgid' '1000')"
-for value in "${PUID}" "${PGID}"; do
-    if [[ ! "${value}" =~ ^[1-9][0-9]{0,4}$ ]] || (( value > 65535 )); then
-        bashio::log.fatal "PUID and PGID must be non-root numeric IDs between 1 and 65535."
-        exit 1
-    fi
-done
+# Remove obsolete saved options before starting. The Supervisor otherwise keeps warning
+# about fields removed from the form; custom values are transferred to custom_env_vars.
+python3 /usr/local/bin/pocket-id-options.py \
+    --options "${OPTIONS_FILE}" \
+    --runtime-options "${NORMALIZED_OPTIONS_FILE}" \
+    --config-dir "${CONFIG_DIR}"
+if [[ -s "${NORMALIZED_OPTIONS_FILE}" ]]; then
+    OPTIONS_FILE="${NORMALIZED_OPTIONS_FILE}"
+fi
 
 # Restore explicitly before migration so this path can never merge data sets.
-RESTORE_SNAPSHOT="$(bashio::config 'restore_snapshot' '')"
+RESTORE_SNAPSHOT="$(bashio::config 'migration.restore_snapshot' '')"
 if [[ -n "${RESTORE_SNAPSHOT}" ]]; then
     python3 /usr/local/bin/pocket-id-restore.py \
         --data-dir "${DATA_DIR}" \
@@ -33,38 +37,67 @@ fi
 
 # Import only on first installation. The mapped /backup is read-only and the importer stages,
 # decrypts, validates and atomically installs data without touching the source archive.
-if [[ ! -e "${DATA_DIR}" ]] && [[ "$(bashio::config 'auto_migrate_from_v2' 'true')" == "true" ]]; then
-    MIGRATION_BACKUP_PASSWORD="$(bashio::config 'migration_backup_password' '')"
+if [[ ! -e "${DATA_DIR}" && ! -f "${CONFIG_DIR}/.pocket-id-v2-import-disabled" ]]; then
+    MIGRATION_BACKUP_PASSWORD="$(bashio::config 'migration.backup_password' '')"
     export MIGRATION_BACKUP_PASSWORD
     python3 /usr/local/bin/pocket-id-migrate.py \
         --backup-dir /backup \
         --target "${DATA_DIR}" \
-        --selected "$(bashio::config 'migration_backup' '')" \
-        --options /data/options.json
+        --selected "$(bashio::config 'migration.backup_file' '')" \
+        --options "${OPTIONS_FILE}" \
+        --source-server-version "$(bashio::config 'migration.source_version' '')" \
+        --runtime-options "${MIGRATED_OPTIONS_FILE}"
     unset MIGRATION_BACKUP_PASSWORD
 fi
 
-# The old add-on's reported server version is recorded in migration metadata. Do not start a
-# possibly older upstream binary against a newer database unless the operator explicitly opts in.
+# If data import completed but Supervisor could not persist the options on that start,
+# retry the idempotent settings step from the original read-only backup before startup.
+if [[ -f "${DATA_DIR}/.migration-source.json" && ! -f "${DATA_DIR}/.migration-options-applied.json" ]]; then
+    MIGRATION_BACKUP_PASSWORD="$(bashio::config 'migration.backup_password' '')"
+    export MIGRATION_BACKUP_PASSWORD
+    python3 /usr/local/bin/pocket-id-migrate.py \
+        --backup-dir /backup \
+        --target "${DATA_DIR}" \
+        --options "${OPTIONS_FILE}" \
+        --runtime-options "${MIGRATED_OPTIONS_FILE}" \
+        --migrate-options-only
+    unset MIGRATION_BACKUP_PASSWORD
+fi
+if [[ -s "${MIGRATED_OPTIONS_FILE}" ]]; then
+    OPTIONS_FILE="${MIGRATED_OPTIONS_FILE}"
+fi
+
+# Never start an older or unverifiable Pocket ID server against migrated database data.
 if [[ -f "${DATA_DIR}/.migration-source.json" ]]; then
     UPSTREAM_VERSION="$(cat /app/upstream-version)"
-    ALLOW_DOWNGRADE="$(bashio::config 'allow_downgrade' 'false')"
-    COMPATIBILITY_ARGS=()
-    [[ "${ALLOW_DOWNGRADE}" == "true" ]] && COMPATIBILITY_ARGS+=(--allow-downgrade)
     python3 /usr/local/bin/pocket-id-migrate.py \
         --check-compatibility \
         --target "${DATA_DIR}" \
         --upstream-version "${UPSTREAM_VERSION}" \
-        "${COMPATIBILITY_ARGS[@]}"
+        --source-server-version "$(bashio::config 'migration.source_version' '')"
 fi
 
 mkdir -p "${DATA_DIR}" "${DATA_DIR}/uploads" "${DATA_DIR}/.snapshots" "${RUN_DIR}"
 
 # Pocket ID expects DB_CONNECTION_STRING to name a directory containing pocket-id.db and
 # francis.db. Cache content is disposable and stays in /run.
+custom_env_value() {
+    jq -r --arg name "$1" '[.custom_env_vars[]? | select(.name == $name) | .value][0] // empty' "${OPTIONS_FILE}"
+}
+PUID="$(custom_env_value PUID)"
+PGID="$(custom_env_value PGID)"
+PUID="${PUID:-1000}"
+PGID="${PGID:-1000}"
+for value in "${PUID}" "${PGID}"; do
+    if [[ ! "${value}" =~ ^[1-9][0-9]{0,4}$ ]] || (( value > 65535 )); then
+        bashio::log.fatal "PUID and PGID must be non-root numeric IDs between 1 and 65535."
+        exit 1
+    fi
+done
+
 PERSISTED_KEY_FILE="${DATA_DIR}/.encryption_key"
-CONFIGURED_KEY="$(bashio::config 'encryption_key' '')"
-CONFIGURED_KEY_FILE="$(bashio::config 'encryption_key_file' '')"
+CONFIGURED_KEY="$(custom_env_value ENCRYPTION_KEY)"
+CONFIGURED_KEY_FILE="$(custom_env_value ENCRYPTION_KEY_FILE)"
 if [[ -z "${CONFIGURED_KEY}" && -z "${CONFIGURED_KEY_FILE}" ]]; then
     if [[ ! -s "${PERSISTED_KEY_FILE}" ]]; then
         umask 077
@@ -97,7 +130,7 @@ if [[ -L "${SECRET_DIR}" ]]; then
 fi
 rm -rf "${SECRET_DIR}"
 python3 /usr/local/bin/render_env.py \
-    --options /data/options.json \
+    --options "${OPTIONS_FILE}" \
     --data-dir "${DATA_DIR}" \
     --resolved-key-file "${PERSISTED_KEY_FILE}" \
     --secret-dir "${SECRET_DIR}" \

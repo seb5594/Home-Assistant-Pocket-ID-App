@@ -2,16 +2,32 @@
 """Render validated Home Assistant options as a shell-safe Pocket ID env file."""
 
 import argparse
+import ipaddress
 import json
 import re
 import shlex
 import sys
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 
 OPTION_TO_ENV = {
     "app_url": "APP_URL",
+    "trust_proxy": "TRUST_PROXY",
+    "log.level": "LOG_LEVEL",
+    "log.json_format": "LOG_JSON",
+    "log.database_query_parameters": "LOG_QUERY_ARGS",
+    "maxmind.license_key": "MAXMIND_LICENSE_KEY",
+    "maxmind.license_key_file": "MAXMIND_LICENSE_KEY_FILE",
+    "maxmind.database_path": "GEOLITE_DB_PATH",
+    "maxmind.download_url": "GEOLITE_DB_URL",
+    "maxmind.cloudflare_headers": "CLOUDFLARE_LOCATION_HEADERS",
+    "icon_library_url": "ICON_LIBRARY_URL",
+}
+
+# Used only to migrate saved settings from the previous full options form.
+LEGACY_OPTION_TO_ENV = {
     "encryption_key": "ENCRYPTION_KEY",
     "encryption_key_file": "ENCRYPTION_KEY_FILE",
     "puid": "PUID",
@@ -19,7 +35,6 @@ OPTION_TO_ENV = {
     "app_env": "APP_ENV",
     "db_connection_string": "DB_CONNECTION_STRING",
     "db_connection_string_file": "DB_CONNECTION_STRING_FILE",
-    "trust_proxy": "TRUST_PROXY",
     "proxy_protocol": "PROXY_PROTOCOL",
     "trusted_platform": "TRUSTED_PLATFORM",
     "audit_log_retention_days": "AUDIT_LOG_RETENTION_DAYS",
@@ -60,12 +75,6 @@ OPTION_TO_ENV = {
     "tls_cert_file": "TLS_CERT_FILE",
     "tls_key": "TLS_KEY",
     "tls_key_file": "TLS_KEY_FILE",
-    "maxmind_license_key": "MAXMIND_LICENSE_KEY",
-    "maxmind_license_key_file": "MAXMIND_LICENSE_KEY_FILE",
-    "geolite_db_path": "GEOLITE_DB_PATH",
-    "geolite_db_url": "GEOLITE_DB_URL",
-    "cloudflare_location_headers": "CLOUDFLARE_LOCATION_HEADERS",
-    "icon_library_url": "ICON_LIBRARY_URL",
     "fido_mds_url": "FIDO_MDS_URL",
     "fido_cmds_url": "FIDO_CMDS_URL",
     "cluster_port": "CLUSTER_PORT",
@@ -77,21 +86,29 @@ OPTION_TO_ENV = {
     "francis_ca": "FRANCIS_CA",
     "francis_ca_file": "FRANCIS_CA_FILE",
     "ha_enabled": "HA_ENABLED",
-    "log_level": "LOG_LEVEL",
-    "log_json": "LOG_JSON",
-    "log_query_args": "LOG_QUERY_ARGS",
 }
 
 ENV_NAME_RE = re.compile(r"^[A-Z_][A-Z0-9_]*$")
 RESERVED_CUSTOM_ENV = set(OPTION_TO_ENV.values()) | {
     "DISMISS_SQLITE_STORAGE_WARNING", "POCKET_ID_DATA_DIR", "PATH", "LD_PRELOAD",
-    "LD_LIBRARY_PATH", "HOME", "USER", "SHELL",
+    "LD_LIBRARY_PATH", "HOME", "USER", "SHELL", "SUPERVISOR_TOKEN", "SUPERVISOR_API",
+    "ALLOW_DOWNGRADE", "TRUST_PROXY_LIST", "PORT",
 }
 FILE_SECRET_ALIASES = {
     "ENCRYPTION_KEY_FILE", "DB_CONNECTION_STRING_FILE", "STATIC_API_KEY_FILE",
-    "S3_SECRET_ACCESS_KEY_FILE", "MAXMIND_LICENSE_KEY_FILE", "FRANCIS_HOST_PSK_FILE", "FRANCIS_CA_FILE",
-    "TLS_CERT_FILE", "TLS_KEY_FILE",
+    "S3_SECRET_ACCESS_KEY_FILE", "MAXMIND_LICENSE_KEY_FILE", "FRANCIS_HOST_PSK_FILE",
+    "FRANCIS_CA_FILE", "TLS_CERT_FILE", "TLS_KEY_FILE",
 }
+
+
+def get_option(options: dict[str, Any], name: str) -> Any:
+    """Read a flat or dotted option path from the nested Supervisor object."""
+    value: Any = options
+    for part in name.split("."):
+        if not isinstance(value, dict):
+            return None
+        value = value.get(part)
+    return value
 
 
 def format_value(value: Any) -> str:
@@ -102,17 +119,38 @@ def format_value(value: Any) -> str:
     raise ValueError(f"Environment values must be strings, numbers, or booleans (got {type(value).__name__})")
 
 
-def build_env_dict(options: dict[str, Any], data_dir: str, resolved_key_file: str = "") -> dict[str, str]:
-    env = {"POCKET_ID_DATA_DIR": data_dir}
-    for option, name in OPTION_TO_ENV.items():
-        if option not in options:
-            continue
-        value = options[option]
-        if value is None or value == "":
-            continue
-        env[name] = format_value(value)
+def validate_proxy_list(value: str) -> str:
+    """Validate Pocket ID's comma-separated proxy CIDRs before startup."""
+    proxies = [item.strip() for item in value.split(",")]
+    if not value.strip() or any(not item for item in proxies):
+        raise ValueError("TRUST_PROXY must be a boolean or a comma-separated list of IP addresses/CIDRs")
+    try:
+        for proxy in proxies:
+            ipaddress.ip_network(proxy, strict=False)
+    except ValueError as error:
+        raise ValueError("TRUST_PROXY contains an invalid IP address or CIDR range") from error
+    return ",".join(proxies)
 
-    if options.get("accept_sqlite_storage_warning") is True:
+
+def build_env_dict(options: dict[str, Any], data_dir: str, resolved_key_file: str = "") -> dict[str, str]:
+    geolite_db_url = get_option(options, "maxmind.download_url")
+    if geolite_db_url not in (None, ""):
+        if not isinstance(geolite_db_url, str):
+            raise ValueError("GEOLITE_DB_URL must be an HTTP or HTTPS URL")
+        try:
+            parsed_url = urlsplit(geolite_db_url)
+        except ValueError as error:
+            raise ValueError("GEOLITE_DB_URL must be an HTTP or HTTPS URL") from error
+        if parsed_url.scheme not in {"http", "https"} or not parsed_url.hostname:
+            raise ValueError("GEOLITE_DB_URL must be an HTTP or HTTPS URL")
+
+    env = {"POCKET_ID_DATA_DIR": data_dir, "PUID": "1000", "PGID": "1000"}
+    for option, name in OPTION_TO_ENV.items():
+        value = get_option(options, option)
+        if value is not None and value != "":
+            env[name] = format_value(value)
+
+    if get_option(options, "log.accept_sqlite_warning") is True:
         env["DISMISS_SQLITE_STORAGE_WARNING"] = "i accept the risks"
     if "DB_CONNECTION_STRING" not in env and "DB_CONNECTION_STRING_FILE" not in env:
         env["DB_CONNECTION_STRING"] = data_dir
@@ -133,14 +171,24 @@ def build_env_dict(options: dict[str, Any], data_dir: str, resolved_key_file: st
         name = str(item.get("name", "")).strip()
         if not ENV_NAME_RE.fullmatch(name):
             raise ValueError(f"Invalid custom environment variable name at entry {index}: {name!r}")
-        if name in RESERVED_CUSTOM_ENV:
-            raise ValueError(f"Custom environment variable {name} is reserved by the app")
         if name in seen:
             raise ValueError(f"Duplicate custom environment variable: {name}")
+        if name in RESERVED_CUSTOM_ENV and name != "TRUST_PROXY":
+            raise ValueError(f"Custom environment variable {name} is reserved by the app")
         if "value" not in item:
             raise ValueError(f"Custom environment variable {name} has no value")
+        value = format_value(item["value"])
+        if name == "TRUST_PROXY":
+            if get_option(options, "trust_proxy") is not True:
+                raise ValueError("Set the TRUST_PROXY switch to true before overriding it with a proxy CIDR list")
+            value = validate_proxy_list(value)
         seen.add(name)
-        env[name] = format_value(item["value"])
+        if value != "":
+            env[name] = value
+
+    for name in ("PUID", "PGID"):
+        if not re.fullmatch(r"[1-9][0-9]{0,4}", env[name]) or int(env[name]) > 65535:
+            raise ValueError(f"{name} must be a non-root numeric ID between 1 and 65535")
     for alias in FILE_SECRET_ALIASES:
         value_name = alias.removesuffix("_FILE")
         if env.get(alias) and env.get(value_name):

@@ -34,6 +34,7 @@ render_env = load_module("render_env", SCRIPTS / "render_env.py")
 migration = load_module("pocket_id_migrate", SCRIPTS / "pocket-id-migrate.py")
 snapshot = load_module("pocket_id_snapshot", SCRIPTS / "pocket-id-snapshot.py")
 restore = load_module("pocket_id_restore", SCRIPTS / "pocket-id-restore.py")
+options_migration = load_module("pocket_id_options", SCRIPTS / "pocket-id-options.py")
 
 
 def make_db(path: Path, username: str = "sebastian") -> bytes:
@@ -53,7 +54,9 @@ def tar_add_bytes(archive: tarfile.TarFile, name: str, payload: bytes, kind=tarf
 
 
 def make_supervisor_backup(tmp_path: Path, files: dict[str, bytes] | None = None,
-                           password: str | None = None, slug: str = "pocket-id") -> Path:
+                           password: str | None = None, slug: str = "pocket-id",
+                           options: dict | None = None,
+                           saved_options: dict | None = None) -> Path:
     """Create the Supervisor outer TAR and encrypted inner add-on TAR."""
     tmp_path.mkdir(parents=True, exist_ok=True)
     files = files or {}
@@ -64,6 +67,10 @@ def make_supervisor_backup(tmp_path: Path, files: dict[str, bytes] | None = None
     with SecureTarArchive(fileobj=outer_bytes, mode="w", password=password) as outer:
         tar_add_bytes(outer.tar, "backup.json", json.dumps(metadata).encode())
         with outer.create_tar(f"{slug}.tar", gzip=False) as inner:
+            if saved_options is not None:
+                tar_add_bytes(inner, "addon.json", json.dumps({"user": {"options": saved_options}}).encode())
+            if options is not None:
+                tar_add_bytes(inner, "data/options.json", json.dumps(options).encode())
             for name, payload in files.items():
                 if isinstance(payload, tuple) and payload[0] == "symlink":
                     member = tarfile.TarInfo(name)
@@ -82,15 +89,32 @@ def test_manifest_options_translations_arches_and_official_pngs():
     build = yaml.safe_load((APP / "build.yaml").read_text(encoding="utf-8"))
     expected = {"amd64", "aarch64", "armv7", "armhf", "i386"}
     assert config["stage"] == "experimental"
-    assert config["version"] == "3.0.0-dev.20261207.1"
+    assert config["version"] == "3.0.0-dev.20261207.2"
     assert config["image"] == "ghcr.io/seb5594/hass-pocket-id-app"
-    assert config["options"]["auto_migrate_from_v2"] is True
+    assert not config.get("hassio_api", False)
+    assert set(config["options"]) == {
+        "log", "app_url", "trust_proxy", "maxmind", "icon_library_url", "migration", "custom_env_vars"
+    }
+    assert config["options"]["log"]["level"] == "info"
+    assert config["options"]["trust_proxy"] is False
+    assert set(config["options"]["migration"]) == {
+        "backup_file", "backup_password", "source_version", "restore_snapshot"
+    }
     assert set(config["arch"]) == expected
     assert set(build["build_from"]) == expected
     assert set(config["options"]) == set(config["schema"])
     for language in ("en", "de"):
         translations = yaml.safe_load((APP / "translations" / f"{language}.yaml").read_text(encoding="utf-8"))
         assert set(config["options"]) == set(translations["configuration"])
+        assert translations["configuration"]["log"]["name"] == "Log"
+        assert translations["configuration"]["maxmind"]["name"] == "MaxMind GeoLite2"
+        assert translations["configuration"]["migration"]["name"] == "Migration"
+        for group in ("log", "maxmind", "migration"):
+            assert set(config["options"][group]) == set(translations["configuration"][group]["fields"])
+        assert "1..N" not in translations["configuration"]["custom_env_vars"]["name"]
+        assert "pocket-id.org/docs/configuration/environment-variables" in translations["configuration"]["custom_env_vars"]["description"]
+    assert config["schema"]["trust_proxy"] == "bool"
+    assert config["schema"]["maxmind"]["download_url"] == "str?"
     for filename in ("logo.png", "icon.png"):
         data = (APP / filename).read_bytes()
         assert data.startswith(b"\x89PNG\r\n\x1a\n")
@@ -144,23 +168,156 @@ def test_changelog_summarizes_source_commits_and_replaces_same_version(tmp_path:
 
 
 def test_environment_renderer_covers_upstream_options_and_shell_quoting():
-    config = yaml.safe_load((APP / "config.yaml").read_text(encoding="utf-8"))
-    options = {name: "value" for name in render_env.OPTION_TO_ENV}
-    for alias in render_env.FILE_SECRET_ALIASES:
-        options.pop(alias.lower(), None)
-    options.update({"puid": 1001, "pgid": 1002, "analytics_disabled": False,
-                    "accept_sqlite_storage_warning": True,
-                    "custom_env_vars": [{"name": "UPSTREAM_FUTURE_SETTING", "value": "a'; touch /tmp/never"}]})
+    options = {
+        "app_url": "https://id.example.test",
+        "trust_proxy": False,
+        "log": {"level": "warn", "json_format": True, "database_query_parameters": True,
+                "accept_sqlite_warning": True},
+        "maxmind": {"license_key": "license", "license_key_file": "", "database_path": "",
+                    "download_url": "https://geo.example/db?license=%s", "cloudflare_headers": True},
+        "icon_library_url": "https://icons.example.test",
+        "custom_env_vars": [
+            {"name": "PUID", "value": "1001"},
+            {"name": "PGID", "value": "1002"},
+            {"name": "UPSTREAM_FUTURE_SETTING", "value": "a'; touch /tmp/never"},
+        ],
+    }
     env = render_env.build_env_dict(options, "/config/pocket-id", "/config/pocket-id/.encryption_key")
-    mapped = {env_name for name, env_name in render_env.OPTION_TO_ENV.items() if name in options}
+    mapped = {env_name for name, env_name in render_env.OPTION_TO_ENV.items()
+              if render_env.get_option(options, name) not in (None, "")}
     assert mapped <= set(env)
-    assert env["DB_CONNECTION_STRING"] == "value"
+    assert env["APP_URL"] == "https://id.example.test"
+    assert env["TRUST_PROXY"] == "false"
+    assert env["LOG_LEVEL"] == "warn" and env["LOG_JSON"] == "true"
+    assert env["LOG_QUERY_ARGS"] == "true"
+    assert env["DB_CONNECTION_STRING"] == "/config/pocket-id"
+    assert env["GEOLITE_DB_URL"] == "https://geo.example/db?license=%s"
     assert env["PUID"] == "1001" and env["PGID"] == "1002"
-    assert env["ANALYTICS_DISABLED"] == "false"
     assert env["DISMISS_SQLITE_STORAGE_WARNING"] == "i accept the risks"
     assert env["UPSTREAM_FUTURE_SETTING"] == "a'; touch /tmp/never"
     line = "UPSTREAM_FUTURE_SETTING=" + shlex.quote(env["UPSTREAM_FUTURE_SETTING"])
     assert shlex.split(line) == ["UPSTREAM_FUTURE_SETTING=a'; touch /tmp/never"]
+
+
+def test_optional_geolite_url_empty_default_is_saveable_and_invalid_urls_fail_closed():
+    config = yaml.safe_load((APP / "config.yaml").read_text(encoding="utf-8"))
+    options = config["options"]
+    assert options["maxmind"]["download_url"] == ""
+    assert "GEOLITE_DB_URL" not in render_env.build_env_dict(options, "/config/pocket-id")
+    with pytest.raises(ValueError, match="GEOLITE_DB_URL must be an HTTP or HTTPS URL"):
+        render_env.build_env_dict({**options, "maxmind": {**options["maxmind"], "download_url": "not a URL"}}, "/config/pocket-id")
+    valid = render_env.build_env_dict(
+        {**options, "maxmind": {**options["maxmind"], "download_url": "https://geo.example/db?license=%s"}},
+        "/config/pocket-id"
+    )
+    assert valid["GEOLITE_DB_URL"] == "https://geo.example/db?license=%s"
+
+
+def test_proxy_toggle_and_custom_proxy_cidrs_are_validated():
+    base = yaml.safe_load((APP / "config.yaml").read_text(encoding="utf-8"))["options"]
+    assert render_env.build_env_dict(base, "/config/pocket-id")["TRUST_PROXY"] == "false"
+    enabled = {**base, "trust_proxy": True}
+    assert render_env.build_env_dict(enabled, "/config/pocket-id")["TRUST_PROXY"] == "true"
+    cidrs = {**enabled, "custom_env_vars": [{"name": "TRUST_PROXY", "value": "10.0.0.0/8,192.168.1.10"}]}
+    assert render_env.build_env_dict(cidrs, "/config/pocket-id")["TRUST_PROXY"] == "10.0.0.0/8,192.168.1.10"
+    with pytest.raises(ValueError, match="switch to true"):
+        render_env.build_env_dict({**base, "custom_env_vars": [{"name": "TRUST_PROXY", "value": "10.0.0.0/8"}]}, "/config/pocket-id")
+    with pytest.raises(ValueError, match="invalid IP address"):
+        render_env.build_env_dict({**enabled, "custom_env_vars": [{"name": "TRUST_PROXY", "value": "not-an-ip"}]}, "/config/pocket-id")
+
+
+def test_saved_full_form_options_move_to_groups_and_preserve_custom_values(tmp_path: Path):
+    old = {
+        "app_url": "https://passkey.seb5594.xyz",
+        "log_level": "info",
+        "log_json": False,
+        "log_query_args": False,
+        "accept_sqlite_storage_warning": False,
+        "trust_proxy": "10.0.0.0/8",
+        "TRUST_PROXY_LIST": "",
+        "maxmind_license_key": "!secret maxmind_key",
+        "migration_backup": "pocket-id.tar",
+        "migration_backup_password": "backup-secret",
+        "migration_source_version": "v2.19.3",
+        "restore_snapshot": "",
+        "encryption_key": "!secret encryption_key",
+        "puid": 1001,
+        "pgid": 1002,
+        "trusted_platform": "CF-Connecting-IP",
+        "proxy_protocol": "10.0.0.0/8",
+        "allow_downgrade": True,
+        "auto_migrate_from_v2": False,
+        "custom_env_vars": [{"name": "SITE_COLOR", "value": "blue"}],
+    }
+    normalized, changed, migration_disabled = options_migration.normalize_options(old)
+    assert changed and migration_disabled
+    assert normalized["trust_proxy"] is True
+    assert normalized["custom_env_vars"] == [
+        {"name": "SITE_COLOR", "value": "blue"},
+        {"name": "TRUST_PROXY", "value": "10.0.0.0/8"},
+        {"name": "ENCRYPTION_KEY", "value": "!secret encryption_key"},
+        {"name": "PUID", "value": 1001},
+        {"name": "PGID", "value": 1002},
+        {"name": "PROXY_PROTOCOL", "value": "10.0.0.0/8"},
+        {"name": "TRUSTED_PLATFORM", "value": "CF-Connecting-IP"},
+    ]
+    assert normalized["log"]["level"] == "info"
+    assert normalized["maxmind"]["license_key"] == "!secret maxmind_key"
+    assert normalized["migration"]["backup_file"] == "pocket-id.tar"
+    assert normalized["migration"]["source_version"] == "v2.19.3"
+    assert "allow_downgrade" not in normalized
+    env = render_env.build_env_dict(normalized, "/config/pocket-id")
+    assert env["TRUST_PROXY"] == "10.0.0.0/8"
+    assert env["TRUSTED_PLATFORM"] == "CF-Connecting-IP"
+    assert env["PROXY_PROTOCOL"] == "10.0.0.0/8"
+    assert env["PUID"] == "1001" and env["PGID"] == "1002"
+
+    options_file = tmp_path / "data" / "options.json"
+    options_file.parent.mkdir()
+    options_file.write_text(json.dumps(old), encoding="utf-8")
+    runtime_file = tmp_path / "run" / "normalized-options.json"
+    config_dir = tmp_path / "config"
+    calls = []
+    supervisor_saved = {
+        **old,
+        "app_url": options_migration.DEFAULT_OPTIONS["app_url"],
+        "trust_proxy": False,
+        "custom_env_vars": [],
+    }
+
+    def fake_api(method, endpoint, payload=None):
+        calls.append((method, endpoint, payload))
+        if endpoint == "/addons/self/info":
+            return {"result": "ok", "data": {"options": supervisor_saved}}
+        if method == "POST":
+            assert "log_level" not in payload["options"]
+            assert payload["options"]["maxmind"]["license_key"] == "!secret maxmind_key"
+            return {"result": "ok", "data": {}}
+        resolved = copy = dict(normalized)
+        resolved["maxmind"] = {**normalized["maxmind"], "license_key": "resolved-key"}
+        return {"result": "ok", "data": resolved}
+
+    assert options_migration.migrate_saved_options(options_file, runtime_file, config_dir, fake_api)
+    assert [call[1] for call in calls] == [
+        "/addons/self/info", "/addons/self/options", "/addons/self/options/config"
+    ]
+    assert json.loads(runtime_file.read_text(encoding="utf-8"))["maxmind"]["license_key"] == "resolved-key"
+    assert (config_dir / ".pocket-id-v2-import-disabled").is_file()
+    if os.name != "nt":
+        assert runtime_file.stat().st_mode & 0o777 == 0o600
+
+
+def test_current_grouped_options_skip_supervisor_normalization_api(tmp_path: Path):
+    options_file = tmp_path / "options.json"
+    current = yaml.safe_load((APP / "config.yaml").read_text(encoding="utf-8"))["options"]
+    options_file.write_text(json.dumps(current), encoding="utf-8")
+
+    def api_must_not_be_called(*_args, **_kwargs):
+        raise AssertionError("Current options must not need a Supervisor API request")
+
+    assert not options_migration.migrate_saved_options(
+        options_file, tmp_path / "run" / "options.json", tmp_path / "config", api_must_not_be_called
+    )
 
 
 @pytest.mark.parametrize("custom,match", [
@@ -186,7 +343,10 @@ def test_secret_file_aliases_are_copied_into_private_runtime_dir(tmp_path: Path)
 
 def test_secret_alias_conflicts_fail_closed():
     with pytest.raises(ValueError, match="not both"):
-        render_env.build_env_dict({"tls_cert": "inline cert", "tls_cert_file": "/ssl/cert.pem"}, "/config/pocket-id")
+        render_env.build_env_dict({"custom_env_vars": [
+            {"name": "TLS_CERT", "value": "inline cert"},
+            {"name": "TLS_CERT_FILE", "value": "/ssl/cert.pem"},
+        ]}, "/config/pocket-id")
 
 
 def test_encrypted_supervisor_backup_migrates_database_uploads_key_and_keeps_source(tmp_path: Path):
@@ -209,6 +369,145 @@ def test_encrypted_supervisor_backup_migrates_database_uploads_key_and_keeps_sou
     assert (target / "uploads" / "avatar.png").read_bytes() == b"avatar"
     assert (target / ".encryption_key").read_bytes() == b"legacy-secret"
     assert json.loads((target / ".migration-source.json").read_text())["backup"] == backup.name
+
+
+def test_v2_options_are_read_from_backup_and_secret_reference_is_preserved(tmp_path: Path):
+    db_path = tmp_path / "legacy.db"
+    backup = make_supervisor_backup(
+        tmp_path / "backup",
+        {"data/pocket-id.db": make_db(db_path), "data/.encryption_key": b"key"},
+        options={
+            "log_level": "info",
+            "APP_URL": "https://passkey.seb5594.xyz",
+            "TRUST_PROXY": True,
+            "TRUST_PROXY_LIST": "",
+            "MAXMIND_LICENSE_KEY": "resolved-secret-value",
+        },
+        saved_options={"MAXMIND_LICENSE_KEY": "!secret maxmind_key"},
+    )
+    target = tmp_path / "new" / "pocket-id"
+    target.parent.mkdir()
+    result = migration.import_backup(backup.parent, target, backup.name, "", False, return_options=True)
+    assert result[0] == backup.name
+    assert migration.map_legacy_options(result[1]) == {
+        "app_url": "https://passkey.seb5594.xyz",
+        "trust_proxy": True,
+        "maxmind.license_key": "!secret maxmind_key",
+    }
+    assert not (target / "options.json").exists()
+
+
+def test_v2_options_merge_into_supervisor_without_overwriting_custom_v3_values(tmp_path: Path):
+    target = tmp_path / "new" / "pocket-id"
+    target.mkdir(parents=True)
+    runtime_options = tmp_path / "run" / "migrated-options.json"
+    calls = []
+
+    def fake_api(method, endpoint, payload=None):
+        calls.append((method, endpoint, payload))
+        if endpoint == "/addons/self/info":
+            return {"result": "ok", "data": {"options": {
+                "app_url": "http://localhost:1411", "trust_proxy": False,
+                "log": {"level": "info"}, "maxmind": {"license_key": ""}, "custom_env_vars": [
+                    {"name": "SITE_COLOR", "value": "blue"}
+                ],
+            }}}
+        if method == "POST":
+            return {"result": "ok", "data": {}}
+        return {"result": "ok", "data": {
+            "app_url": "https://passkey.seb5594.xyz", "trust_proxy": True,
+            "log": {"level": "info"}, "maxmind": {"license_key": "resolved-secret-value"},
+            "custom_env_vars": [{"name": "SITE_COLOR", "value": "blue"}],
+        }}
+
+    applied, kept = migration.apply_legacy_options({
+        "log_level": "info", "APP_URL": "https://passkey.seb5594.xyz", "TRUST_PROXY": True,
+        "TRUST_PROXY_LIST": "", "MAXMIND_LICENSE_KEY": "!secret maxmind_key",
+    }, target, "legacy.tar", runtime_options, fake_api)
+    assert set(applied) == {"app_url", "trust_proxy", "maxmind.license_key"}
+    assert kept == []
+    post = next(call[2]["options"] for call in calls if call[0] == "POST")
+    assert post["app_url"] == "https://passkey.seb5594.xyz"
+    assert post["trust_proxy"] is True
+    assert post["maxmind"]["license_key"] == "!secret maxmind_key"
+    assert post["custom_env_vars"] == [{"name": "SITE_COLOR", "value": "blue"}]
+    runtime = json.loads(runtime_options.read_text(encoding="utf-8"))
+    assert runtime["maxmind"]["license_key"] == "resolved-secret-value"
+    if os.name != "nt":
+        assert runtime_options.stat().st_mode & 0o777 == 0o600
+    marker = (target / ".migration-options-applied.json").read_text(encoding="utf-8")
+    assert "resolved-secret-value" not in marker and "maxmind_key" not in marker
+
+
+def test_v2_options_keep_existing_v3_configuration_and_reject_invalid_proxy_list(tmp_path: Path):
+    target = tmp_path / "new" / "pocket-id"
+    target.mkdir(parents=True)
+    calls = []
+
+    def fake_api(method, endpoint, payload=None):
+        calls.append((method, endpoint, payload))
+        if endpoint == "/addons/self/info":
+            return {"result": "ok", "data": {"options": {
+                "app_url": "https://new.example", "trust_proxy": True,
+                "log": {"level": "debug"}, "maxmind": {"license_key": "!secret newer_key"},
+                "custom_env_vars": [{"name": "TRUST_PROXY", "value": "10.0.0.0/8"}],
+            }}}
+        return {"result": "ok", "data": {"app_url": "https://new.example"}}
+
+    applied, kept = migration.apply_legacy_options({
+        "APP_URL": "https://old.example", "TRUST_PROXY": True,
+        "TRUST_PROXY_LIST": "192.168.1.0/24", "log_level": "warn",
+        "MAXMIND_LICENSE_KEY": "!secret maxmind_key",
+    }, target, "legacy.tar", None, fake_api)
+    assert applied == []
+    assert set(kept) == {"app_url", "trust_proxy", "log.level", "maxmind.license_key", "custom_env_vars"}
+    assert not any(call[0] == "POST" for call in calls)
+    with pytest.raises(migration.MigrationError, match="invalid IP address"):
+        migration.map_legacy_options({"TRUST_PROXY": True, "TRUST_PROXY_LIST": "not-an-ip"})
+
+
+def test_v2_settings_can_retry_after_supervisor_api_failure(tmp_path: Path):
+    db = tmp_path / "legacy.db"
+    backup = make_supervisor_backup(
+        tmp_path / "backup", {"data/pocket-id.db": make_db(db), "data/.encryption_key": b"key"},
+        options={"APP_URL": "https://passkey.seb5594.xyz", "TRUST_PROXY": True,
+                 "TRUST_PROXY_LIST": "", "log_level": "info"},
+    )
+    target = tmp_path / "new" / "pocket-id"
+    target.parent.mkdir()
+    migration.import_backup(backup.parent, target, backup.name, "", False)
+
+    def failing_api(method, endpoint, payload=None):
+        if method == "POST":
+            raise migration.MigrationError("temporary Supervisor failure")
+        return {"result": "ok", "data": {"options": {
+            "app_url": "http://localhost:1411", "trust_proxy": False,
+            "log": {"level": "info"}, "maxmind": {"license_key": ""},
+        }}}
+
+    with pytest.raises(migration.MigrationError, match="temporary Supervisor failure"):
+        migration.apply_legacy_options(
+            migration.read_backup_options(backup.parent, backup.name, ""), target, backup.name,
+            tmp_path / "run" / "options.json", failing_api,
+        )
+    assert not (target / ".migration-options-applied.json").exists()
+
+    saved = {}
+    def succeeding_api(method, endpoint, payload=None):
+        if endpoint == "/addons/self/info":
+            return {"result": "ok", "data": {"options": {
+                "app_url": "http://localhost:1411", "trust_proxy": False,
+                "log": {"level": "info"}, "maxmind": {"license_key": ""},
+            }}}
+        if method == "POST":
+            saved.update(payload["options"])
+        return {"result": "ok", "data": saved or {"app_url": "https://passkey.seb5594.xyz"}}
+
+    options = migration.read_backup_options(backup.parent, backup.name, "")
+    migration.apply_legacy_options(options, target, backup.name, tmp_path / "run" / "options.json", succeeding_api)
+    assert saved["app_url"] == "https://passkey.seb5594.xyz"
+    assert (target / ".migration-options-applied.json").is_file()
+    assert (target / "pocket-id.db").is_file()
 
 
 def test_encrypted_supervisor_backup_wrong_password_does_not_create_target(tmp_path: Path):
@@ -282,16 +581,21 @@ def test_migration_rejects_traversal_and_corrupt_sqlite(tmp_path: Path):
     assert not corrupt_target.exists()
 
 
-def test_legacy_migration_blocks_older_upstream_and_allows_explicit_override(tmp_path: Path):
+def test_legacy_migration_always_blocks_older_upstream(tmp_path: Path):
     data = tmp_path / "pocket-id"
     data.mkdir()
-    (data / ".migration-source.json").write_text(json.dumps({"source_addon_version": "v2.19.3"}))
+    (data / ".migration-source.json").write_text(json.dumps({"source_server_version": "v2.19.3"}))
     with pytest.raises(migration.MigrationError, match="newer than this upstream build"):
         migration.ensure_compatible_upgrade(data, "v2.19.2-next")
     migration.ensure_compatible_upgrade(data, "v3.0.0-rc.1")
-    migration.ensure_compatible_upgrade(data, "v2.19.2-next", allow_downgrade=True)
+    with pytest.raises(migration.MigrationError, match="newer than this upstream build"):
+        migration.ensure_compatible_upgrade(data, "v2.19.2-next")
+    (data / ".migration-source.json").write_text(json.dumps({"source_addon_version": "dev"}))
+    with pytest.raises(migration.MigrationError, match="does not identify its Pocket ID server version"):
+        migration.ensure_compatible_upgrade(data, "v3.0.0-rc.1")
+    migration.ensure_compatible_upgrade(data, "v3.0.0-rc.1", source_server_version="v2.19.3")
     with pytest.raises(migration.MigrationError, match="Cannot safely compare"):
-        migration.ensure_compatible_upgrade(data, "unknown")
+        migration.ensure_compatible_upgrade(data, "unknown", source_server_version="v2.19.3")
 
 
 def test_snapshot_is_online_verified_retained_and_restore_is_atomic(tmp_path: Path):

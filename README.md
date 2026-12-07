@@ -7,7 +7,7 @@
 
 <p align="center">
   <a href="https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fseb5594%2FHome-Assistant-Apps"><img src="https://img.shields.io/static/v1?label=Home%20Assistant&amp;message=Add%20app%20repository&amp;color=18BCF2&amp;logo=homeassistant&amp;logoColor=white&amp;style=for-the-badge" alt="Home Assistant" height="28"></a><br>
-  <a href="https://github.com/seb5594/Home-Assistant-Pocket-ID-App/releases"><img src="https://img.shields.io/static/v1?label=app%20version&amp;message=v3.0.0-dev.20261207.1&amp;color=1877A5&amp;style=for-the-badge" alt="app version" height="28"></a><br>
+  <a href="https://github.com/seb5594/Home-Assistant-Pocket-ID-App/releases"><img src="https://img.shields.io/static/v1?label=app%20version&amp;message=v3.0.0-dev.20261207.2&amp;color=1877A5&amp;style=for-the-badge" alt="app version" height="28"></a><br>
   <img src="https://img.shields.io/static/v1?label=stage&amp;message=experimental&amp;color=2F855A&amp;style=flat" alt="stage" height="20">
   <img src="https://img.shields.io/static/v1?label=ingress&amp;message=enabled&amp;color=7C3AED&amp;style=flat" alt="ingress" height="20">
   <img src="https://img.shields.io/static/v1?label=arch&amp;message=amd64%20%C2%B7%20aarch64%20%C2%B7%20armv7%20%C2%B7%20armhf%20%C2%B7%20i386&amp;color=157F71&amp;style=flat" alt="arch" height="20">
@@ -34,18 +34,19 @@ The watcher prefers ghcr.io/pocket-id/pocket-id:v3 only when its OCI version lab
 
        https://github.com/seb5594/Home-Assistant-Pocket-ID-App
 
-3. Install Pocket ID, set the public https URL in app_url, then start the app.
+3. Install Pocket ID, set the public https URL in Application URL, then start the app.
 4. Open the public URL and complete Pocket ID's initial setup. Passkeys require a secure origin.
 
 See the [English app guide](pocket-id/DOCS.md) or [German app guide](pocket-id/DOCS.de.md) for reverse proxy, migration, snapshots and configuration details.
 
 ## Migrating from einschmidt's v2 add-on
 
-1. Stop the old add-on and create a Home Assistant Supervisor backup that includes its add-on data.
+1. Stop the old add-on and create a Home Assistant Supervisor backup that includes its add-on data and saved settings.
 2. Keep the old add-on and backup until the new app has been checked.
-3. Install this app. On its first start, it searches the read-only /backup mount. Set migration_backup if more than one matching Pocket ID backup exists; set migration_backup_password for an encrypted backup.
-4. The importer validates the SQLite databases and key, then copies the data without changing the source backup.
-5. If the selected upstream server is older than the server version recorded in the backup, startup stops safely. Wait for a compatible upstream image, or review the database downgrade risk before enabling allow_downgrade.
+3. Install this app. On its first start, it searches the read-only /backup mount. In the Migration group, select the backup file if more than one matching Pocket ID backup exists and enter its password if it is encrypted.
+4. Enter the exact Pocket ID server version from the old add-on logs in the Migration group. Supervisor stores the add-on package version, which is not the Pocket ID server version, so the app will not guess it.
+5. The importer validates the SQLite databases and key, copies the data without changing the source backup, and maps supported settings. Existing v3 settings keep priority, and saved `!secret` references remain references.
+6. If the selected upstream server is older than the source version, startup stops safely. Keep the backup and wait for a compatible v3 image.
 
 The app does not search private Supervisor folders or copy data directly from another app's config directory. A Supervisor backup is required for this migration path.
 
@@ -53,7 +54,11 @@ The app does not search private Supervisor folders or copy data directly from an
 
 The daily workflow tracks the selected upstream image digest and source revision, adds upstream commit messages to the changelog, and creates a date-based experimental release. Before an app version change, startup writes and verifies a SQLite online snapshot and copies uploads and the encryption key. The latest ten snapshots are retained in the app config folder.
 
-To restore a snapshot, set restore_snapshot to its exact folder name under /config/pocket-id/.snapshots and start the app. The current data folder is moved aside before the verified snapshot is activated.
+To restore a snapshot, enter its exact folder name under /config/pocket-id/.snapshots in the Migration group and start the app. The current data folder is moved aside before the verified snapshot is activated.
+
+## Configuration
+
+The form shows Log, Application URL, the TRUST_PROXY switch, MaxMind GeoLite2, the OIDC client icon library, Migration, and custom environment variables. Other upstream settings are hidden from the form and can be added under custom environment variables. PUID and PGID default to 1000; set them there if the data directory needs a different rootless owner. When updating from an earlier full-form build, the app moves non-default saved values into the new groups or custom environment variables and removes retired option keys.
 
 ## Validation
 
