@@ -89,7 +89,7 @@ def test_manifest_options_translations_arches_and_official_pngs():
     build = yaml.safe_load((APP / "build.yaml").read_text(encoding="utf-8"))
     expected = {"amd64", "aarch64", "armv7", "armhf", "i386"}
     assert config["stage"] == "experimental"
-    assert config["version"] == "3.0.0-dev.20261208"
+    assert config["version"] == "3.0.0-dev.20261208.1"
     assert config["image"] == "ghcr.io/seb5594/hass-pocket-id-app"
     assert not config.get("hassio_api", False)
     assert set(config["options"]) == {
@@ -757,6 +757,13 @@ def test_rootless_bootstrap_and_service_order_are_explicit_and_fail_safe():
     assert "--upstream-version" in bootstrap
     assert "upstream-v2-upgrade-supported" in bootstrap
     assert "--supports-v2-upgrade" in bootstrap
+    assert 'chown "${PUID}:${PGID}" "${RUN_DIR}"' in bootstrap
+    assert 'chown -R "${PUID}:${PGID}" "${DATA_DIR}" "${SECRET_DIR}" "${RUN_DIR}/cache"' in bootstrap
+    assert 'chmod 0750 "${DATA_DIR}" "${RUN_DIR}"' in bootstrap
+    assert 'chmod 0700 "${SECRET_DIR}" "${RUN_DIR}/cache"' in bootstrap
+    assert 'su-exec "${PUID}:${PGID}" test -r "${secret_file}"' in bootstrap
+    assert 'su-exec "${PUID}:${PGID}" test -w "${RUN_DIR}/cache"' in bootstrap
+    assert "bashio::app.version" in bootstrap
     assert '! -e "${DATA_DIR}"' in bootstrap
     assert bootstrap.index("pocket-id-migrate.py") < bootstrap.index('mkdir -p "' + dollar + '{DATA_DIR}"')
     assert bootstrap.index("pocket-id-snapshot.py") < bootstrap.index("printf")

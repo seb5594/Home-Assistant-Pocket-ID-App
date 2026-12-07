@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.0.0-dev.20261208.1 (2026-12-07 23:34 UTC)
+
+- Fix rootless startup after in-place updates: give the runtime user access to `/run/pocket-id`, staged secret files, and the cache directory.
+- Check secret readability and cache writability as the configured PUID/PGID before starting Pocket ID, with a direct error instead of a restart loop.
+- Use the current Home Assistant app version API, retaining the legacy API only as a compatibility fallback.
+
 ## 3.0.0-dev.20261208 (2026-12-07 23:01 UTC)
 
 - Upstream image: ghcr.io/pocket-id/pocket-id:next (v2.19.2-next)

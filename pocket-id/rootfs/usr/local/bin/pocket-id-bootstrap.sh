@@ -19,8 +19,8 @@ bootstrap_error() {
 }
 trap bootstrap_error ERR
 mkdir -p "${RUN_DIR}" "${CONFIG_DIR}"
-if [[ -L "${CONFIG_DIR}" || -L "${DATA_DIR}" ]]; then
-    bashio::log.fatal "Pocket ID data path must not be a symlink: ${DATA_DIR}"
+if [[ -L "${CONFIG_DIR}" || -L "${DATA_DIR}" || -L "${RUN_DIR}" ]]; then
+    bashio::log.fatal "Pocket ID data or runtime path must not be a symlink."
     exit 1
 fi
 
@@ -111,7 +111,7 @@ if [[ -f "${DATA_DIR}/.migration-source.json" ]]; then
         --source-server-version "$(bashio::config 'migration.source_version' '')"
 fi
 
-mkdir -p "${DATA_DIR}" "${DATA_DIR}/uploads" "${DATA_DIR}/.snapshots" "${RUN_DIR}"
+mkdir -p "${DATA_DIR}" "${DATA_DIR}/uploads" "${DATA_DIR}/.snapshots" "${RUN_DIR}" "${RUN_DIR}/cache"
 
 # Pocket ID expects DB_CONNECTION_STRING to name a directory containing pocket-id.db and
 # francis.db. Cache content is disposable and stays in /run.
@@ -143,7 +143,7 @@ fi
 
 # A snapshot is mandatory before a database-changing upgrade. If the check or write fails,
 # do not start Pocket ID against a database that has no verified recovery point.
-CURRENT_VERSION="$(bashio::addon.version 2>/dev/null || echo '3.0.0-dev.local')"
+CURRENT_VERSION="$(bashio::app.version 2>/dev/null || bashio::addon.version 2>/dev/null || echo '3.0.0-dev.local')"
 VERSION_MARKER="${DATA_DIR}/.last_running_version"
 PREVIOUS_VERSION=""
 if [[ -s "${VERSION_MARKER}" ]]; then
@@ -187,10 +187,25 @@ if find "${DATA_DIR}" -type l -print -quit | grep -q .; then
     exit 1
 fi
 BOOTSTRAP_STEP="Setting ownership and permissions"
-bashio::log.info "Setting app data ownership; large upload directories may take a while."
-chown -R "${PUID}:${PGID}" "${DATA_DIR}" "${SECRET_DIR}"
-chmod 0750 "${DATA_DIR}"
+bashio::log.info "Setting app data and runtime ownership; large upload directories may take a while."
+chown -R "${PUID}:${PGID}" "${DATA_DIR}" "${SECRET_DIR}" "${RUN_DIR}/cache"
+chown "${PUID}:${PGID}" "${RUN_DIR}"
+chmod 0750 "${DATA_DIR}" "${RUN_DIR}"
+chmod 0700 "${SECRET_DIR}" "${RUN_DIR}/cache"
 find "${SECRET_DIR}" -type f -exec chmod 0400 {} \;
+BOOTSTRAP_STEP="Checking rootless runtime access"
+bashio::log.info "Checking that uid=${PUID}, gid=${PGID} can read staged secrets and write runtime cache."
+for secret_file in "${SECRET_DIR}"/*; do
+    [[ -f "${secret_file}" ]] || continue
+    if ! su-exec "${PUID}:${PGID}" test -r "${secret_file}"; then
+        bashio::log.fatal "Runtime user ${PUID}:${PGID} cannot read staged secret ${secret_file}."
+        exit 1
+    fi
+done
+if ! su-exec "${PUID}:${PGID}" test -w "${RUN_DIR}/cache"; then
+    bashio::log.fatal "Runtime user ${PUID}:${PGID} cannot write the Pocket ID cache directory."
+    exit 1
+fi
 printf '%s' "${CURRENT_VERSION}" > "${VERSION_MARKER}"
 chmod 0640 "${VERSION_MARKER}"
 BOOTSTRAP_STEP="Preparing Pocket ID environment"
