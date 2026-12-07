@@ -5,6 +5,7 @@ ENV_FILE=/run/pocket-id/pocket-id.env
 if [ -r "$ENV_FILE" ]; then
     # This file is generated from validated add-on options and is mode 0600.
     set -a
+    # shellcheck disable=SC1090
     . "$ENV_FILE"
     set +a
 fi
