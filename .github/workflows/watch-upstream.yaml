@@ -24,11 +24,13 @@ jobs:
   check-and-build:
     name: Check upstream and publish the experimental app
     runs-on: ubuntu-latest
+    env:
+      DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
     steps:
-      - name: Check out the main release branch
+      - name: Check out the default release branch
         uses: actions/checkout@v7
         with:
-          ref: main
+          ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 0
 
       - name: Check out the shared Home Assistant workflow engine
@@ -74,7 +76,7 @@ jobs:
             git add pocket-id/config.yaml pocket-id/build.yaml pocket-id/Dockerfile \
               pocket-id/CHANGELOG.md .github/upstream_state.json
             git commit -m "chore(release): track Pocket ID upstream ${{ steps.sync.outputs.new_version }} [skip ci]"
-            git push origin HEAD:main
+            git push origin "HEAD:${DEFAULT_BRANCH}"
           fi
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
@@ -85,6 +87,6 @@ jobs:
           token: ${{ github.token }}
           publish: "true"
           event-name: push
-          ref: refs/heads/main
-          default-branch: main
+          ref: refs/heads/${{ github.event.repository.default_branch }}
+          default-branch: ${{ github.event.repository.default_branch }}
           release-target-sha: ${{ steps.update.outputs.sha }}

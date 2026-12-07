@@ -7,7 +7,7 @@
   "upstream_image": "ghcr.io/pocket-id/pocket-id:v3",
   "major_version": "3",
   "stage": "experimental",
-  "experimental_branch": "main",
+  "experimental_branch": "dev",
   "base_image": "ghcr.io/seb5594/home-assistant-base:3.25",
   "apk_version_policy": "repository",
   "architectures": [

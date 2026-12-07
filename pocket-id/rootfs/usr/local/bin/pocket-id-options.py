@@ -31,6 +31,7 @@ DEFAULT_OPTIONS = {
     },
     "icon_library_url": "",
     "migration": {
+        "import_backup": True,
         "backup_file": "",
         "backup_password": "",
         "source_version": "",
@@ -192,7 +193,7 @@ def normalize_options(saved_options: dict, effective_options: dict | None = None
     source.update(copy.deepcopy(saved_options))
     legacy_present = any(key in source for key in LEGACY_KEYS)
     if not legacy_present and all(key in CURRENT_TOP_LEVEL for key in source):
-        return source, False, False
+        return source, False
 
     result = copy.deepcopy(DEFAULT_OPTIONS)
     result["custom_env_vars"] = copy.deepcopy(source.get("custom_env_vars", []))
@@ -236,6 +237,11 @@ def normalize_options(saved_options: dict, effective_options: dict | None = None
         custom_names.add("TRUST_PROXY")
 
     old_migration_disabled = source.get("auto_migrate_from_v2", True) is False
+    current_migration = saved_options.get("migration")
+    if old_migration_disabled and not (
+        isinstance(current_migration, dict) and "import_backup" in current_migration
+    ):
+        result["migration"]["import_backup"] = False
 
     for old_key, env_name in render_env.LEGACY_OPTION_TO_ENV.items():
         if old_key not in source or old_key in {"allow_downgrade"}:
@@ -252,7 +258,7 @@ def normalize_options(saved_options: dict, effective_options: dict | None = None
     # The old TRUST_PROXY_LIST was an einschmidt-specific companion to its boolean.
     # Only migrate it when the old switch was enabled; Pocket ID v3 accepts CIDRs in TRUST_PROXY.
     result.pop("TRUST_PROXY_LIST", None)
-    return result, legacy_present or any(key not in CURRENT_TOP_LEVEL for key in source), old_migration_disabled
+    return result, legacy_present or any(key not in CURRENT_TOP_LEVEL for key in source)
 
 
 def supervisor_request(method: str, endpoint: str, payload: dict | None = None):
@@ -303,30 +309,7 @@ def write_private_json(path: Path, value: dict):
             temporary.unlink()
 
 
-def write_migration_disabled_marker(config_dir: Path):
-    config_dir.mkdir(parents=True, exist_ok=True)
-    if config_dir.is_symlink():
-        raise OptionsMigrationError("App configuration directory must not be a symlink")
-    marker = config_dir / ".pocket-id-v2-import-disabled"
-    if marker.is_symlink():
-        raise OptionsMigrationError("The legacy migration marker must not be a symlink")
-    temporary = None
-    try:
-        with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=config_dir,
-                                         prefix=".migration-disabled-", delete=False) as handle:
-            temporary = Path(handle.name)
-            os.chmod(temporary, 0o600)
-            handle.write("The previous Pocket ID configuration disabled automatic v2 import.\n")
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.replace(temporary, marker)
-        marker.chmod(0o600)
-    finally:
-        if temporary and temporary.exists():
-            temporary.unlink()
-
-
-def migrate_saved_options(options_path: Path, runtime_path: Path, config_dir: Path, api_request=None):
+def migrate_saved_options(options_path: Path, runtime_path: Path, api_request=None):
     """Move old saved options to the compact schema and emit resolved runtime values."""
     if runtime_path.exists() or runtime_path.is_symlink():
         if runtime_path.is_symlink():
@@ -360,11 +343,9 @@ def migrate_saved_options(options_path: Path, runtime_path: Path, config_dir: Pa
             # The Supervisor may have materialized a new default while old saved
             # values are still present in /data/options.json. Keep the user's value.
             saved[key] = copy.deepcopy(previous_value)
-    normalized, changed, migration_disabled = normalize_options(saved, effective)
+    normalized, changed = normalize_options(saved, effective)
     if not changed:
         return False
-    if migration_disabled:
-        write_migration_disabled_marker(config_dir)
     api("POST", "/addons/self/options", {"options": normalized})
     resolved = response_data(api("GET", "/addons/self/options/config"), "resolving migrated settings")
     write_private_json(runtime_path, resolved)
@@ -375,9 +356,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Migrate old Pocket ID app options")
     parser.add_argument("--options", default="/data/options.json")
     parser.add_argument("--runtime-options", required=True)
-    parser.add_argument("--config-dir", default="/config")
     args = parser.parse_args()
-    changed = migrate_saved_options(Path(args.options), Path(args.runtime_options), Path(args.config_dir))
+    changed = migrate_saved_options(Path(args.options), Path(args.runtime_options))
     if changed:
         print("Migrated saved Pocket ID options to the compact configuration form.")
     return 0

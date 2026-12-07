@@ -572,7 +572,7 @@ def import_backup(backup_dir: Path, target: Path, selected: str, password: str,
                   key_is_configured: bool, return_options: bool = False,
                   source_server_version: str = ""):
     if target.exists():
-        if any(target.iterdir()):
+        if target.is_symlink() or not target.is_dir() or any(target.iterdir()):
             raise MigrationError("App data already exists; refusing to overwrite it with a legacy backup")
         target.rmdir()
     source = find_source(backup_dir, selected)

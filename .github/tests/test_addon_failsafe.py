@@ -89,7 +89,7 @@ def test_manifest_options_translations_arches_and_official_pngs():
     build = yaml.safe_load((APP / "build.yaml").read_text(encoding="utf-8"))
     expected = {"amd64", "aarch64", "armv7", "armhf", "i386"}
     assert config["stage"] == "experimental"
-    assert config["version"] == "3.0.0-dev.20261207.2"
+    assert config["version"] == "3.0.0-dev.20261207.3"
     assert config["image"] == "ghcr.io/seb5594/hass-pocket-id-app"
     assert not config.get("hassio_api", False)
     assert set(config["options"]) == {
@@ -98,8 +98,13 @@ def test_manifest_options_translations_arches_and_official_pngs():
     assert config["options"]["log"]["level"] == "info"
     assert config["options"]["trust_proxy"] is False
     assert set(config["options"]["migration"]) == {
-        "backup_file", "backup_password", "source_version", "restore_snapshot"
+        "import_backup", "backup_file", "backup_password", "source_version", "restore_snapshot"
     }
+    assert config["options"]["migration"]["import_backup"] is True
+    assert config["schema"]["migration"]["import_backup"] == "bool"
+    assert config["ports"]["1411/tcp"] == 5594
+    assert config["ingress_port"] == 1412
+    assert config["webui"] == "[PROTO:http]://[HOST]:[PORT:1411]"
     assert set(config["arch"]) == expected
     assert set(build["build_from"]) == expected
     assert set(config["options"]) == set(config["schema"])
@@ -133,12 +138,13 @@ def test_managed_ci_and_daily_watcher_are_wired_to_hass_workflows():
     assert "./.engine/.actions/project" in ci
     assert "schedule:" in watcher_workflow and "cron:" in watcher_workflow
     assert "ghcr.io/pocket-id/pocket-id:v3" in watcher_workflow
-    assert "event-name: push" in watcher_workflow and "ref: refs/heads/main" in watcher_workflow
+    assert "event-name: push" in watcher_workflow
+    assert "ref: refs/heads/${{ github.event.repository.default_branch }}" in watcher_workflow
+    assert 'git push origin "HEAD:${DEFAULT_BRANCH}"' in watcher_workflow
     assert "release-target-sha:" in watcher_workflow
     assert "[skip ci]" in watcher_workflow
-    assert "git push origin HEAD:main" in watcher_workflow
     project = json.loads((ROOT / "project.json").read_text(encoding="utf-8"))
-    assert project["experimental_branch"] == "main"
+    assert project["experimental_branch"] == "dev"
 
 
 def test_daily_semver_uses_berlin_day_and_second_build_suffix():
@@ -249,8 +255,13 @@ def test_saved_full_form_options_move_to_groups_and_preserve_custom_values(tmp_p
         "auto_migrate_from_v2": False,
         "custom_env_vars": [{"name": "SITE_COLOR", "value": "blue"}],
     }
-    normalized, changed, migration_disabled = options_migration.normalize_options(old)
-    assert changed and migration_disabled
+    normalized, changed = options_migration.normalize_options(old)
+    assert changed
+    assert normalized["migration"]["import_backup"] is False
+    explicitly_enabled, _ = options_migration.normalize_options(
+        {**old, "migration": {"import_backup": True}}
+    )
+    assert explicitly_enabled["migration"]["import_backup"] is True
     assert normalized["trust_proxy"] is True
     assert normalized["custom_env_vars"] == [
         {"name": "SITE_COLOR", "value": "blue"},
@@ -276,7 +287,6 @@ def test_saved_full_form_options_move_to_groups_and_preserve_custom_values(tmp_p
     options_file.parent.mkdir()
     options_file.write_text(json.dumps(old), encoding="utf-8")
     runtime_file = tmp_path / "run" / "normalized-options.json"
-    config_dir = tmp_path / "config"
     calls = []
     supervisor_saved = {
         **old,
@@ -297,12 +307,11 @@ def test_saved_full_form_options_move_to_groups_and_preserve_custom_values(tmp_p
         resolved["maxmind"] = {**normalized["maxmind"], "license_key": "resolved-key"}
         return {"result": "ok", "data": resolved}
 
-    assert options_migration.migrate_saved_options(options_file, runtime_file, config_dir, fake_api)
+    assert options_migration.migrate_saved_options(options_file, runtime_file, fake_api)
     assert [call[1] for call in calls] == [
         "/addons/self/info", "/addons/self/options", "/addons/self/options/config"
     ]
     assert json.loads(runtime_file.read_text(encoding="utf-8"))["maxmind"]["license_key"] == "resolved-key"
-    assert (config_dir / ".pocket-id-v2-import-disabled").is_file()
     if os.name != "nt":
         assert runtime_file.stat().st_mode & 0o777 == 0o600
 
@@ -316,7 +325,7 @@ def test_current_grouped_options_skip_supervisor_normalization_api(tmp_path: Pat
         raise AssertionError("Current options must not need a Supervisor API request")
 
     assert not options_migration.migrate_saved_options(
-        options_file, tmp_path / "run" / "options.json", tmp_path / "config", api_must_not_be_called
+        options_file, tmp_path / "run" / "options.json", api_must_not_be_called
     )
 
 
@@ -660,6 +669,8 @@ def test_rootless_bootstrap_and_service_order_are_explicit_and_fail_safe():
     assert 'DATA_DIR="' + dollar + '{CONFIG_DIR}/pocket-id"' in bootstrap
     assert "PUID and PGID must be non-root numeric IDs" in bootstrap
     assert "pocket-id-migrate.py" in bootstrap and "pocket-id-snapshot.py" in bootstrap
+    assert "migration.import_backup" in bootstrap
+    assert '! -e "${DATA_DIR}"' in bootstrap
     assert bootstrap.index("pocket-id-migrate.py") < bootstrap.index('mkdir -p "' + dollar + '{DATA_DIR}"')
     assert bootstrap.index("pocket-id-snapshot.py") < bootstrap.index("printf")
     assert "exec su-exec" in service

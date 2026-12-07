@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.0.0-dev.20261207.3
+
+- Added a Migration switch to enable or skip importing a legacy Pocket ID add-on backup.
+- Changed the default external web UI port to 5594 while Pocket ID continues listening on container port 1411.
+- Updated the Home Assistant Alpine base image to 3.25.
+
 ## 3.0.0-dev.20261207.2
 
 - Fixed saving every app option: the optional GeoLite download URL now accepts its empty default, while non-empty values are checked at startup.

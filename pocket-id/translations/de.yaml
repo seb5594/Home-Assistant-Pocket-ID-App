@@ -47,6 +47,9 @@ configuration:
     name: Migration
     description: Import aus einem Supervisor-Backup oder Wiederherstellung eines lokalen Snapshots.
     fields:
+      import_backup:
+        name: Altes Pocket-ID-Add-on-Backup migrieren
+        description: Beim ersten Start Daten aus einem Supervisor-Backup des alten Pocket-ID-v2-Add-ons übernehmen. Ausschalten, wenn kein Backup importiert werden soll.
       backup_file:
         name: Dateiname der alten Sicherung / des Backups
         description: Exakter Dateiname eines Supervisor-Backups unter /backup. Leer lassen, wenn automatisch genau ein Pocket-ID-Backup erkannt werden soll.
@@ -75,5 +78,5 @@ configuration:
         name: Variablenwert
         description: Wert, der an Pocket ID übergeben wird.
 network:
-  1411/tcp: Pocket ID Weboberfläche und OIDC/OAuth2-Endpunkte
+  1411/tcp: Pocket-ID-Weboberfläche und OIDC/OAuth2-Endpunkte (Standard außen 5594, im Container 1411)
   1414/udp: Francis-Cluster-Port (optional)

@@ -22,7 +22,7 @@ The Supervisor app configuration mount is available inside the container at `/co
 
 The default database setting points to a directory, not a database filename. Pocket ID creates `pocket-id.db` and `francis.db` inside it. Cache files default to `/run/pocket-id/cache` and are disposable.
 
-Direct HTTP is published on host port 1411. Supervisor ingress uses the internal proxy on port 1412. The Pocket ID listener defaults to port 1411. If you change `PORT` through custom environment variables, the ingress proxy follows it; the direct 1411 mapping and displayed direct URL still assume the default port. Prefer ingress or update your network design before changing this setting.
+Direct HTTP is published on host port 5594 and mapped to Pocket ID's container listener on port 1411. Home Assistant's Open Web UI link follows the configured host mapping. Supervisor ingress uses the internal proxy on port 1412. If you change `PORT` through custom environment variables, the ingress proxy follows it; update the app port mapping if you change the listener from 1411.
 
 The optional Francis cluster listener uses UDP port 1414. TLS certificate and key files are copied into a private runtime directory before the app drops privileges. Use container paths that exist, such as a path under `/ssl`.
 
@@ -32,7 +32,7 @@ The migration reads a Supervisor backup, not another app's private config mount.
 
 1. Stop the old add-on and create a Home Assistant backup that includes its add-on data and saved settings.
 2. Keep the old add-on and backup until the new app has been checked.
-3. Install this app. On first start, it searches the read-only `/backup` mount for the old Pocket ID backup.
+3. Before the first start, leave **Migration → Migrate legacy Pocket ID add-on backup** enabled. It searches the read-only `/backup` mount for the old Pocket ID backup. Turn the switch off to skip import and start fresh.
 4. If exactly one matching add-on backup is found, the app selects it automatically. If several are found, enter the exact file name in **Migration → Legacy backup file name**.
 5. Enter the exact Pocket ID server version from the old add-on logs in **Migration → Source Pocket ID server version** (for example `v2.19.3`). The Supervisor backup records the add-on package version, not the embedded Pocket ID server version, so the app will not guess it.
 6. For an encrypted backup, enter its password in **Migration → Legacy backup password**. If the backup does not include the old encryption key, add the original key as `ENCRYPTION_KEY` or `ENCRYPTION_KEY_FILE` under custom environment variables.
@@ -42,7 +42,7 @@ The importer carries across `pocket-id.db`, `francis.db` when present, SQLite WA
 
 For the configuration shown in the migration example, `APP_URL` becomes Application URL, `TRUST_PROXY: true` with an empty `TRUST_PROXY_LIST` enables the switch, `log_level: info` remains at its default, and `MAXMIND_LICENSE_KEY: !secret maxmind_key` stays a secret reference in MaxMind GeoLite2. The secret must also exist in Home Assistant's `secrets.yaml`.
 
-Before Pocket ID starts, the app compares the source Pocket ID server version with the embedded upstream version. If the upstream server is older or the source version cannot be compared safely, startup stops and keeps the imported data and source backup. Wait for a compatible upstream image; the app does not offer a database downgrade override. If no matching backup exists, the app starts a fresh installation. It does not scan `/app_configs` or `/addon_configs` for another app's private data.
+Before Pocket ID starts, the app compares the source Pocket ID server version with the embedded upstream version. If the upstream server is older or the source version cannot be compared safely, startup stops and keeps the imported data and source backup. Wait for a compatible upstream image; the app does not offer a database downgrade override. If no matching backup exists, the app starts a fresh installation. It does not scan `/app_configs` or `/addon_configs` for another app's private data. The migration switch applies before the first start; existing app data is never overwritten by a backup import.
 
 ## Snapshots and restore
 

@@ -20,8 +20,7 @@ fi
 # about fields removed from the form; custom values are transferred to custom_env_vars.
 python3 /usr/local/bin/pocket-id-options.py \
     --options "${OPTIONS_FILE}" \
-    --runtime-options "${NORMALIZED_OPTIONS_FILE}" \
-    --config-dir "${CONFIG_DIR}"
+    --runtime-options "${NORMALIZED_OPTIONS_FILE}"
 if [[ -s "${NORMALIZED_OPTIONS_FILE}" ]]; then
     OPTIONS_FILE="${NORMALIZED_OPTIONS_FILE}"
 fi
@@ -35,9 +34,9 @@ if [[ -n "${RESTORE_SNAPSHOT}" ]]; then
         --marker "${CONFIG_DIR}/.pocket-id-restore-applied"
 fi
 
-# Import only on first installation. The mapped /backup is read-only and the importer stages,
-# decrypts, validates and atomically installs data without touching the source archive.
-if [[ ! -e "${DATA_DIR}" && ! -f "${CONFIG_DIR}/.pocket-id-v2-import-disabled" ]]; then
+# Import only on the first start when explicitly enabled. Once the app creates its data folder,
+# later starts never attempt a legacy import over that folder.
+if [[ "$(bashio::config 'migration.import_backup' 'true')" == "true" && ! -e "${DATA_DIR}" ]]; then
     MIGRATION_BACKUP_PASSWORD="$(bashio::config 'migration.backup_password' '')"
     export MIGRATION_BACKUP_PASSWORD
     python3 /usr/local/bin/pocket-id-migrate.py \
