@@ -32,9 +32,5 @@ bashio::log.info "Starte Pocket ID Server als UID=${PUID}, GID=${PGID} in ${DATA
 
 cd /app
 
-# Falls PUID=0 (root), direkt ausführen, sonst sauber via su-exec droppen
-if [[ "${PUID}" -eq 0 ]]; then
-    exec /app/pocket-id
-else
-    exec su-exec "${PUID}:${PGID}" /app/pocket-id
-fi
+# The bootstrap rejects UID/GID 0; always drop privileges before starting Pocket ID.
+exec su-exec "${PUID}:${PGID}" /app/pocket-id

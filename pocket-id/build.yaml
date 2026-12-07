@@ -1,20 +1,16 @@
----
 build_from:
-  amd64: ghcr.io/seb5594/home-assistant-base:3.25-2026.11.1
-  aarch64: ghcr.io/seb5594/home-assistant-base:3.25-2026.11.1
-  armv7: ghcr.io/seb5594/home-assistant-base:3.25-2026.11.1
-  armhf: ghcr.io/seb5594/home-assistant-base:3.25-2026.11.1
-  i386: ghcr.io/seb5594/home-assistant-base:3.25-2026.11.1
+  amd64: ghcr.io/seb5594/home-assistant-base:3.24
+  aarch64: ghcr.io/seb5594/home-assistant-base:3.24
+  armv7: ghcr.io/seb5594/home-assistant-base:3.24
+  armhf: ghcr.io/seb5594/home-assistant-base:3.24
+  i386: ghcr.io/seb5594/home-assistant-base:3.24
 args:
-  UPSTREAM_REPO: "https://github.com/pocket-id/pocket-id.git"
-  UPSTREAM_REF: "main"
-  UPSTREAM_IMAGE: "ghcr.io/pocket-id/pocket-id:v3"
-  GO_VERSION: "1.27.3"
-  NODE_VERSION: "22.14.0"
-  PNPM_VERSION: "10.6.5"
-labels:
-  org.opencontainers.image.title: "Home Assistant App: Pocket ID (v3 / Next)"
-  org.opencontainers.image.description: "Passkey-first OIDC & OAuth 2.0 Identity Provider on Alpine Linux"
-  org.opencontainers.image.source: "https://github.com/seb5594/Home-Assistant-Pocket-ID-Addon"
-  org.opencontainers.image.licenses: "MIT"
-  org.opencontainers.image.authors: "Sebastian Schmidt (seb5594)"
+  VITE_PLUS_IMAGE: ghcr.io/voidzero-dev/vite-plus:1.7.0@sha256:dcdbe5282b3c2087fec3f5e38272b8e04939f1ef5c565b8bfec0cbfb66f238ae
+  UPSTREAM_TAG: next
+  UPSTREAM_REF: 26d408c1a91f10b7ceb172a548ad6307951487a4
+  UPSTREAM_VERSION: v2.19.2-next
+  UPSTREAM_IMAGE_DIGEST: sha256:e7136475b2621be7bc5b69987c5237e3d149ec739e4d6cf359ded8c395aa7ef7
+  GO_VERSION: 1.27.4
+  GO_SHA256_AMD64: 7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840
+  GO_SHA256_ARM64: 3392582988a273a87ab5043ee1b2c9c17a2c3c00580bf9326c47a2e0aaaeac92
+  BUILD_TAGS: ""

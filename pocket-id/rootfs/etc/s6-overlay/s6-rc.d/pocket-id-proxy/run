@@ -1,8 +1,7 @@
 #!/command/with-contenv bashio
 # ==============================================================================
-# Ingress & Footer-Injection Reverse Proxy für Pocket ID
-# Injiziert persönliches seb5594-Branding, PayPal-Button & HA-Hub-Link
-# in Login-Seite und Dashboard, ohne das Go-Binary zu patchen.
+# Ingress reverse proxy for the Supervisor ingress path. Footer branding is
+# compiled into the upstream frontend during the image build.
 # ==============================================================================
 set -euo pipefail
 
@@ -21,7 +20,7 @@ fi
 
 UPSTREAM_PORT="${PORT:-1411}"
 INGRESS_PORT="1412"
-INJECT_ENABLED="$(bashio::config 'inject_footer_branding' 'true')"
+INJECT_ENABLED="false"
 
 bashio::log.info "Starte Ingress & Footer-Injector Proxy (:${INGRESS_PORT} -> 127.0.0.1:${UPSTREAM_PORT}, Branding=${INJECT_ENABLED})..."
 

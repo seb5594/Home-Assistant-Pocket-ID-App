@@ -1,89 +1,91 @@
-# ==============================================================================
-# Multi-Architecture Alpine Dockerfile für Home Assistant App: Pocket ID (v3/next)
-# Unterstützt: amd64, aarch64 sowie Legacy-Architekturen (armv7, armhf, i386)
-# ==============================================================================
-ARG BUILD_FROM=ghcr.io/seb5594/home-assistant-base:3.25-2026.11.1
-ARG UPSTREAM_IMAGE=ghcr.io/pocket-id/pocket-id:v3
-ARG UPSTREAM_REPO=https://github.com/pocket-id/pocket-id.git
+# syntax=docker/dockerfile:1
+ARG BUILD_FROM=ghcr.io/seb5594/home-assistant-base:3.24
+ARG BUILD_VERSION=3.0.0-dev.20261207
+ARG VITE_PLUS_IMAGE=ghcr.io/voidzero-dev/vite-plus:1.7.0@sha256:dcdbe5282b3c2087fec3f5e38272b8e04939f1ef5c565b8bfec0cbfb66f238ae
+ARG UPSTREAM_TAG=next
 ARG UPSTREAM_REF=main
-ARG GO_VERSION=1.27.3
-ARG NODE_VERSION=22.14.0
-ARG PNPM_VERSION=10.6.5
+ARG UPSTREAM_VERSION=unknown
+ARG UPSTREAM_IMAGE_DIGEST=sha256:e7136475b2621be7bc5b69987c5237e3d149ec739e4d6cf359ded8c395aa7ef7
+ARG GO_VERSION=1.27.4
+ARG GO_SHA256_AMD64=7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840
+ARG GO_SHA256_ARM64=3392582988a273a87ab5043ee1b2c9c17a2c3c00580bf9326c47a2e0aaaeac92
+ARG BUILD_TAGS=
 
-# ------------------------------------------------------------------------------
-# Stage 1: Offizielles :next Image (für schnelle x86_64/arm64 Binary-Extraktion)
-# ------------------------------------------------------------------------------
-FROM --platform=$TARGETPLATFORM ${UPSTREAM_IMAGE} AS upstream-next
+# Pocket ID's own toolchain image is used only for the frontend builder. The shipped app image
+# remains based on the user's Alpine Home Assistant base image below.
+FROM --platform=$BUILDPLATFORM ${VITE_PLUS_IMAGE} AS frontend-builder
+ENV CI=true
+WORKDIR /app
 
-# ------------------------------------------------------------------------------
-# Stage 2: Hipster Multi-Arch Builder auf Alpine (kompiliert für ALLE 5 Archs!)
-# Aktualisiert Go & Node/pnpm auf die neuesten Versionen und kompiliert
-# Frontend (SvelteKit) + Backend (Go CGO-free SQLite) sauber für $TARGETARCH.
-# ------------------------------------------------------------------------------
-FROM --platform=$BUILDPLATFORM alpine:3.25 AS source-builder
+COPY --chown=vp:vp package.json pnpm-workspace.yaml pnpm-lock.yaml .node-version ./
+COPY --chown=vp:vp frontend/package.json ./frontend/package.json
+COPY --chown=vp:vp packages/tests/package.json ./packages/tests/package.json
+COPY --chown=vp:vp packages/email-templates/package.json ./packages/email-templates/package.json
+COPY --chown=vp:vp packages/ui/package.json ./packages/ui/package.json
+RUN --mount=type=cache,id=pocket-id-pnpm,target=/home/vp/.local/share/pnpm/store,sharing=locked,uid=1000,gid=1000 \
+    vp -C frontend install --frozen-lockfile --prefer-offline
 
-ARG UPSTREAM_REPO
-ARG UPSTREAM_REF
+COPY --chown=vp:vp packages/ui ./packages/ui/
+COPY --chown=vp:vp frontend ./frontend/
+COPY --chown=vp:vp frontend-patches/patch-footer.cjs /tmp/patch-footer.cjs
+COPY --chown=vp:vp frontend-patches/BrandFooter.svelte /tmp/BrandFooter.svelte
+RUN node /tmp/patch-footer.cjs \
+      /app/frontend/src/routes/+layout.svelte \
+      /tmp/BrandFooter.svelte \
+      /app/frontend/src/lib/components/BrandFooter.svelte
+RUN --mount=type=cache,target=/app/frontend/node_modules/.vite,uid=1000,gid=1000 \
+    --mount=type=cache,target=/app/frontend/.svelte-kit,uid=1000,gid=1000 \
+    BUILD_OUTPUT_PATH=dist vp -C frontend run build
+
+FROM --platform=$BUILDPLATFORM alpine:3.24 AS backend-builder
 ARG GO_VERSION
-ARG NODE_VERSION
-ARG PNPM_VERSION
+ARG GO_SHA256_AMD64
+ARG GO_SHA256_ARM64
 ARG TARGETOS=linux
 ARG TARGETARCH
 ARG TARGETVARIANT
-
+ARG BUILD_TAGS
+ARG UPSTREAM_REF
+ARG UPSTREAM_VERSION
 WORKDIR /src
-
-# Neueste Build-Werkzeuge & Node/Go Toolchains installieren
-RUN apk add --no-cache \
-    bash \
-    ca-certificates \
-    curl \
-    git \
-    nodejs \
-    npm \
-    tar \
-    xz \
-    && npm install -g "pnpm@${PNPM_VERSION}" \
-    && BUILD_GO_ARCH="$(uname -m)" \
-    && case "${BUILD_GO_ARCH}" in \
-         x86_64)  BUILD_GO_ARCH="amd64" ;; \
-         aarch64) BUILD_GO_ARCH="arm64" ;; \
-       esac \
-    && curl -fsSL "https://go.dev/dl/go${GO_VERSION}.linux-${BUILD_GO_ARCH}.tar.gz" -o /tmp/go.tar.gz \
-    && tar -C /usr/local -xzf /tmp/go.tar.gz \
-    && rm -f /tmp/go.tar.gz
-
+RUN apk add --no-cache ca-certificates curl git tar
+RUN set -eux; \
+    case "$(uname -m)" in \
+      x86_64) go_arch=amd64; go_sha="${GO_SHA256_AMD64}" ;; \
+      aarch64) go_arch=arm64; go_sha="${GO_SHA256_ARM64}" ;; \
+      *) echo "Unsupported build platform: $(uname -m)" >&2; exit 1 ;; \
+    esac; \
+    curl -fsSLo /tmp/go.tar.gz "https://go.dev/dl/go${GO_VERSION}.linux-${go_arch}.tar.gz"; \
+    echo "${go_sha}  /tmp/go.tar.gz" | sha256sum -c -; \
+    tar -C /usr/local -xzf /tmp/go.tar.gz; \
+    rm /tmp/go.tar.gz
 ENV PATH="/usr/local/go/bin:${PATH}"
 ENV CGO_ENABLED=0
 
-# Upstream Pocket ID Repository (next / main) klonen & Version auslesen
-RUN git clone --depth 1 --branch "${UPSTREAM_REF}" "${UPSTREAM_REPO}" /src/pocket-id
-
-# 1. Frontend (Svelte / TypeScript) bauen
+RUN git init /src/pocket-id \
+    && git -C /src/pocket-id remote add origin https://github.com/pocket-id/pocket-id.git \
+    && git -C /src/pocket-id fetch --depth 1 origin "${UPSTREAM_REF}" \
+    && git -C /src/pocket-id checkout --detach FETCH_HEAD \
+    && test "$(git -C /src/pocket-id rev-parse HEAD)" = "${UPSTREAM_REF}"
 WORKDIR /src/pocket-id
-RUN pnpm install --frozen-lockfile || pnpm install --no-frozen-lockfile \
-    && pnpm --filter @pocket-id/frontend build || pnpm run build
-
-# 2. Backend (Go Binary inkl. eingebettetem Frontend) für Zielarchitektur bauen
 WORKDIR /src/pocket-id/backend
-RUN case "${TARGETARCH}" in \
-      amd64)  export GOOS=linux GOARCH=amd64 GOAMD64=v1 ;; \
-      arm64)  export GOOS=linux GOARCH=arm64 ;; \
-      arm)    export GOOS=linux GOARCH=arm GOARM="${TARGETVARIANT#v}" ; [ -z "$GOARM" ] && export GOARM=7 ;; \
-      386)    export GOOS=linux GOARCH=386 GO386=sse2 ;; \
-      *)      export GOOS=linux GOARCH="${TARGETARCH}" ;; \
-    esac \
-    && VERSION_STR="$(cat /src/pocket-id/.version 2>/dev/null || echo '3.0.0-next')" \
-    && go build -trimpath \
-       -ldflags="-s -w -X github.com/pocket-id/pocket-id/backend/internal/common.Version=${VERSION_STR}" \
-       -o /out/pocket-id ./cmd/main.go \
-    && chmod 0755 /out/pocket-id
+COPY --from=frontend-builder /app/frontend/dist ./frontend/dist
+RUN go mod download
+RUN mkdir -p /out && case "${TARGETARCH}/${TARGETVARIANT}" in \
+      amd64/) export GOOS=linux GOARCH=amd64 GOAMD64=v1 ;; \
+      arm64/) export GOOS=linux GOARCH=arm64 ;; \
+      arm/v6) export GOOS=linux GOARCH=arm GOARM=6 ;; \
+      arm/v7) export GOOS=linux GOARCH=arm GOARM=7 ;; \
+      386/) export GOOS=linux GOARCH=386 GO386=sse2 ;; \
+      *) echo "Unsupported Pocket ID target architecture: ${TARGETARCH}/${TARGETVARIANT}" >&2; exit 1 ;; \
+    esac; \
+    VERSION="$(cat /src/pocket-id/.version)"; \
+    go build -tags "${BUILD_TAGS}" \
+      -ldflags="-X github.com/pocket-id/pocket-id/backend/internal/version.Current=${VERSION} -buildid=${VERSION}" \
+      -trimpath -o /out/pocket-id ./cmd
 
-# ------------------------------------------------------------------------------
-# Stage 3: Finales Home Assistant App Image auf Basis von seb5594 Alpine Base
-# ------------------------------------------------------------------------------
+ARG BUILD_FROM
 FROM ${BUILD_FROM}
-
 ARG BUILD_ARCH
 ARG BUILD_DATE
 ARG BUILD_DESCRIPTION
@@ -91,45 +93,42 @@ ARG BUILD_NAME
 ARG BUILD_REF
 ARG BUILD_REPOSITORY
 ARG BUILD_VERSION
+ARG UPSTREAM_TAG
+ARG UPSTREAM_REF
+ARG UPSTREAM_VERSION
+ARG UPSTREAM_IMAGE_DIGEST
+ARG GO_VERSION
+ARG BUILD_TAGS
 
-# Runtime-Abhängigkeiten für Rootless (su-exec, shadow), SQLite Fail-Safe Backup,
-# Reverse-Proxy Footer-Injection (caddy / python3) und Healthchecks installieren
+COPY requirements.runtime.txt /tmp/runtime-requirements.txt
 RUN apk add --no-cache \
-    bash \
-    ca-certificates \
-    caddy \
-    curl \
-    jq \
-    openssl \
-    python3 \
-    shadow \
-    sqlite \
-    su-exec \
-    tzdata
+      bash \
+      ca-certificates \
+      curl \
+      openssl \
+      py3-cryptography \
+      py3-pip \
+      py3-pynacl \
+      python3 \
+      libc-utils \
+      shadow \
+      su-exec \
+      tzdata \
+    && mkdir -p /app /run/pocket-id /var/log/pocket-id /opt/python \
+    && python3 -m pip install --no-cache-dir --no-deps --require-hashes \
+         --target=/opt/python -r /tmp/runtime-requirements.txt
 
-# Verzeichnisse vorbereiten
-RUN mkdir -p /app /app/data /opt/pocket-id /var/log/pocket-id
-
-# Kompiliertes Multi-Arch Binary aus dem Alpine-Builder übernehmen
-COPY --from=source-builder /out/pocket-id /app/pocket-id
-
-# Optional: Falls im upstream-next Image zusätzliche Assets vorhanden sind, sichern
-COPY --from=upstream-next /app /opt/pocket-id/upstream-ref/
-
-RUN chmod 0755 /app/pocket-id \
-    && /app/pocket-id --version || true
-
-# S6-Overlay Services, Skripte und Reverse-Proxy Footer-Injector kopieren
+ENV PYTHONPATH=/opt/python
+COPY --from=backend-builder /out/pocket-id /app/pocket-id
 COPY rootfs /
-
-# Ausführungsrechte für alle Skripte sicherstellen
-RUN chmod +x /usr/local/bin/*.sh /usr/local/bin/*.py \
-    && find /etc/s6-overlay -type f \( -name "run" -o -name "up" -o -name "finish" \) -exec chmod +x {} +
+RUN printf '%s\n' "${UPSTREAM_VERSION}" > /app/upstream-version \
+    && chmod 0755 /app/pocket-id \
+    && chmod +x /usr/local/bin/*.sh /usr/local/bin/*.py \
+    && find /etc/s6-overlay -type f \( -name run -o -name finish -o -name up \) -exec chmod +x {} \;
 
 WORKDIR /app
-
-HEALTHCHECK --interval=30s --timeout=10s --start-period=20s --retries=3 \
-    CMD curl -fsS "http://127.0.0.1:${PORT:-1411}/healthz" || exit 1
+EXPOSE 1411 1414/udp
+HEALTHCHECK --interval=90s --timeout=5s --start-period=20s --retries=3 CMD ["/usr/local/bin/pocket-id-healthcheck.sh"]
 
 LABEL \
     io.hass.name="${BUILD_NAME}" \
@@ -143,8 +142,13 @@ LABEL \
     org.opencontainers.image.vendor="seb5594" \
     org.opencontainers.image.authors="Sebastian Schmidt (seb5594)" \
     org.opencontainers.image.licenses="Apache-2.0" \
-    org.opencontainers.image.url="https://github.com/seb5594/Home-Assistant-Pocket-ID-Addon" \
+    org.opencontainers.image.url="https://github.com/seb5594/Home-Assistant-Pocket-ID-App" \
     org.opencontainers.image.source="https://github.com/${BUILD_REPOSITORY}" \
     org.opencontainers.image.created="${BUILD_DATE}" \
     org.opencontainers.image.revision="${BUILD_REF}" \
-    org.opencontainers.image.version="${BUILD_VERSION}"
+    org.opencontainers.image.version="${BUILD_VERSION}" \
+    io.pocket-id.upstream.tag="${UPSTREAM_TAG}" \
+    io.pocket-id.upstream.version="${UPSTREAM_VERSION}" \
+    io.pocket-id.upstream.revision="${UPSTREAM_REF}" \
+    io.pocket-id.upstream.image.digest="${UPSTREAM_IMAGE_DIGEST}" \
+    io.pocket-id.go.version="${GO_VERSION}"

@@ -7,6 +7,9 @@
   "upstream_image": "ghcr.io/pocket-id/pocket-id:v3",
   "major_version": "3",
   "stage": "experimental",
+  "experimental_branch": "main",
+  "base_image": "ghcr.io/seb5594/home-assistant-base:3.24",
+  "apk_version_policy": "repository",
   "architectures": [
     "amd64",
     "aarch64",
@@ -15,16 +18,20 @@
     "i386"
   ],
   "base_images": {
-    "amd64": "ghcr.io/seb5594/home-assistant-base:3.25--2026.11.1",
-    "aarch64": "ghcr.io/seb5594/home-assistant-base:3.25--2026.11.1",
-    "armv7": "ghcr.io/seb5594/home-assistant-base:3.25--2026.11.1",
-    "armhf": "ghcr.io/seb5594/home-assistant-base:3.25--2026.11.1",
-    "i386": "ghcr.io/seb5594/home-assistant-base:3.25--2026.11.1"
+    "amd64": "ghcr.io/seb5594/home-assistant-base:3.24",
+    "aarch64": "ghcr.io/seb5594/home-assistant-base:3.24",
+    "armv7": "ghcr.io/seb5594/home-assistant-base:3.24",
+    "armhf": "ghcr.io/seb5594/home-assistant-base:3.24",
+    "i386": "ghcr.io/seb5594/home-assistant-base:3.24"
   },
   "toolchains": {
-    "go": "1.27.3",
-    "node": "22.14.0",
-    "pnpm": "10.6.5"
+    "go": "1.27.4",
+    "node": "24.23.0",
+    "pnpm": "11.28.3",
+    "vite_plus": "1.7.0"
+  },
+  "runtime_dependencies": {
+    "securetar": "2026.10.0"
   },
   "migration_sources": [
     "einschmidt/app-pocket-id",

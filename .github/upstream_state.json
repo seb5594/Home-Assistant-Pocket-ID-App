@@ -1,0 +1,9 @@
+{
+  "upstream_repo": "pocket-id/pocket-id",
+  "preferred_image": "ghcr.io/pocket-id/pocket-id:v3",
+  "fallback_image": "ghcr.io/pocket-id/pocket-id:next",
+  "last_commit_sha": "",
+  "last_image_digest": "",
+  "last_upstream_version": "",
+  "last_version": "3.0.0-dev.20261207"
+}

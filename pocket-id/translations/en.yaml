@@ -1,18 +1,18 @@
----
 configuration:
   app_url:
     name: Application URL (APP_URL)
-    description: >-
-      Public URL where Pocket ID is reachable (e.g., https://id.example.com) without a trailing slash.
-      WebAuthn Passkeys are cryptographically bound to this domain!
+    description: Public URL where Pocket ID is reachable (e.g., https://id.example.com)
+      without a trailing slash. WebAuthn Passkeys are cryptographically bound to this
+      domain!
   encryption_key:
     name: Encryption Key (ENCRYPTION_KEY)
-    description: >-
-      At least 16 bytes (recommended: 32-byte base64 string). Encrypts token signing keys & secrets.
-      If left empty, a secure key is automatically generated and persisted in your config folder.
+    description: 'At least 16 bytes (recommended: 32-byte base64 string). Encrypts
+      token signing keys & secrets. If left empty, a secure key is automatically generated
+      and persisted in your config folder.'
   encryption_key_file:
     name: Encryption Key File (ENCRYPTION_KEY_FILE)
-    description: Optional path to a file containing the encryption key (overrides encryption_key).
+    description: Optional path to a file containing the encryption key (overrides
+      encryption_key).
   puid:
     name: Process User ID (PUID)
     description: Linux UID under which Pocket ID runs rootless (default 1000).
@@ -20,15 +20,10 @@ configuration:
     name: Process Group ID (PGID)
     description: Linux GID under which Pocket ID runs rootless (default 1000).
   auto_migrate_from_v2:
-    name: Auto-Migrate from Pocket ID v2
-    description: >-
-      Automatically detects existing data from einschmidt's Pocket ID v2 add-on and migrates
-      database, uploads, and encryption keys non-destructively with pre-migration snapshots.
-  inject_footer_branding:
-    name: Inject Footer Info & Support Links
-    description: >-
-      Injects developer info, PayPal support button, and Home Assistant Hub links into the
-      Pocket ID login page and dashboard footer.
+    name: Migrate from the legacy v2 add-on
+    description: On first start, import the old einschmidt Pocket ID add-on from a
+      Supervisor backup in /backup. The backup remains unchanged. Encrypted backups
+      need their password. A full backup is recommended before migration.
   port:
     name: HTTP Port (PORT)
     description: TCP port Pocket ID listens on directly (default 1411).
@@ -37,17 +32,19 @@ configuration:
     description: Network interface IP address to bind to (default 0.0.0.0).
   internal_app_url:
     name: Internal Application URL (INTERNAL_APP_URL)
-    description: Optional internal base URL for OIDC discovery endpoints (token, userinfo, JWKS).
+    description: Optional internal base URL for OIDC discovery endpoints (token, userinfo,
+      JWKS).
   trust_proxy:
     name: Trust Reverse Proxy (TRUST_PROXY)
-    description: >-
-      Comma-separated proxy IPs/CIDRs or "true" to trust X-Forwarded-For / X-Real-IP headers.
+    description: Comma-separated proxy IPs/CIDRs or "true" to trust X-Forwarded-For
+      / X-Real-IP headers.
   trusted_platform:
     name: Trusted Platform Header (TRUSTED_PLATFORM)
     description: Header name containing client IP (e.g., CF-Connecting-IP for Cloudflare).
   proxy_protocol:
     name: PROXY Protocol (PROXY_PROTOCOL)
-    description: Comma-separated load balancer IPs or "true"/"false" for HAProxy PROXY protocol.
+    description: Comma-separated load balancer IPs or "true"/"false" for HAProxy PROXY
+      protocol.
   unix_socket:
     name: Unix Socket Path (UNIX_SOCKET)
     description: Optional Unix domain socket path instead of TCP HOST:PORT.
@@ -59,10 +56,12 @@ configuration:
     description: Enable systemd socket activation (cannot be combined with unix_socket).
   tls_cert_file:
     name: TLS Certificate File (TLS_CERT_FILE)
-    description: Optional path to PEM certificate file (e.g., /ssl/fullchain.pem) for direct HTTPS.
+    description: Optional path to PEM certificate file (e.g., /ssl/fullchain.pem)
+      for direct HTTPS.
   tls_key_file:
     name: TLS Private Key File (TLS_KEY_FILE)
-    description: Optional path to PEM private key file (e.g., /ssl/privkey.pem) for direct HTTPS.
+    description: Optional path to PEM private key file (e.g., /ssl/privkey.pem) for
+      direct HTTPS.
   tls_cert:
     name: Inline TLS Certificate (TLS_CERT)
     description: PEM certificate content directly as string.
@@ -71,21 +70,15 @@ configuration:
     description: PEM private key content directly as string.
   local_ipv6_ranges:
     name: Local IPv6 Ranges (LOCAL_IPV6_RANGES)
-    description: Comma-separated IPv6 CIDRs treated as local network in audit logs & outbound rules.
-  actors_port:
-    name: Internal Actors UDP Port (ACTORS_PORT)
-    description: UDP port for Pocket ID v3 internal task runtime (default 1414).
-  actors_host:
-    name: Internal Actors Host (ACTORS_HOST)
-    description: Bind address for internal task runtime (default 0.0.0.0).
+    description: Comma-separated IPv6 CIDRs treated as local network in audit logs
+      & outbound rules.
   db_connection_string:
-    name: Database Connection String (DB_CONNECTION_STRING)
-    description: >-
-      Leave empty for managed SQLite in your app config folder, or enter a PostgreSQL URL
-      (postgres://user:pass@host:5432/pocketid).
+    name: Database directory (DB_CONNECTION_STRING)
+    description: Directory where Pocket ID stores pocket-id.db and francis.db. The
+      default is the app's persistent configuration folder.
   db_connection_string_file:
-    name: Database Connection String File (DB_CONNECTION_STRING_FILE)
-    description: Optional file path containing the database connection string.
+    name: Database directory file (DB_CONNECTION_STRING_FILE)
+    description: Optional file containing the database directory path.
   file_backend:
     name: File Storage Backend (FILE_BACKEND)
     description: Where avatars and logos are stored (filesystem, database, or s3).
@@ -112,22 +105,22 @@ configuration:
     description: Optional file path containing the S3 secret access key.
   s3_force_path_style:
     name: S3 Force Path Style (S3_FORCE_PATH_STYLE)
-    description: Use path-style S3 URLs (required for MinIO and many self-hosted S3 servers).
+    description: Use path-style S3 URLs (required for MinIO and many self-hosted S3
+      servers).
   s3_disable_default_integrity_checks:
     name: S3 Disable Default Integrity Checks
     description: Disable newer AWS SDK checksums for S3 providers that reject them.
   allow_downgrade:
     name: Allow Database Downgrade (ALLOW_DOWNGRADE)
-    description: Allow starting an older Pocket ID build on a newer migrated database schema.
-  dismiss_sqlite_storage_warning:
-    name: Dismiss SQLite Network Storage Warning
-    description: Hides the admin UI warning if SQLite resides on a network share (not recommended).
+    description: Allow starting an older Pocket ID build on a newer migrated database
+      schema.
   allow_insecure_callback_urls:
     name: Allow Insecure HTTP Callback URLs
     description: Allow http:// OIDC redirect URIs on non-localhost hosts.
   disable_rate_limiting:
     name: Disable Built-in Rate Limiting
-    description: Disable Pocket ID rate limits (only enable if handled by your reverse proxy).
+    description: Disable Pocket ID rate limits (only enable if handled by your reverse
+      proxy).
   static_api_key:
     name: Static Admin API Key (STATIC_API_KEY)
     description: Optional declarative admin API key (at least 16 characters).
@@ -169,7 +162,8 @@ configuration:
     description: Custom GeoLite2 download URL (%s is replaced with license key).
   cloudflare_location_headers:
     name: Cloudflare Location Headers
-    description: Read country/city from CF-IPCountry and CF-IPCity headers instead of GeoLite2.
+    description: Read country/city from CF-IPCountry and CF-IPCity headers instead
+      of GeoLite2.
   log_level:
     name: Log Level (LOG_LEVEL)
     description: Application log verbosity (debug, info, warn, error).
@@ -178,7 +172,8 @@ configuration:
     description: Output structured JSON logs.
   log_query_args:
     name: Log Database Query Arguments
-    description: Include SQL query parameters in debug logs (contains PII, use only for debugging).
+    description: Include SQL query parameters in debug logs (contains PII, use only
+      for debugging).
   analytics_disabled:
     name: Disable Daily Instance Heartbeat
     description: Turn off anonymous daily active instance count heartbeat.
@@ -187,144 +182,88 @@ configuration:
     description: Disable Pocket ID's internal check for new GitHub releases.
   icon_library_url:
     name: OIDC Client Icon Library URL
-    description: Custom mirror URL for selfh.st icons or "disabled" to turn off icon search.
+    description: Custom mirror URL for selfh.st icons or "disabled" to turn off icon
+      search.
   ui_config_disabled:
     name: Override UI Settings via Environment (UI_CONFIG_DISABLED)
-    description: Lock Application Configuration in the Admin UI and manage settings below declaratively.
-  app_name:
-    name: Display Application Name (APP_NAME)
-    description: Custom branding title shown on the login screen (when ui_config_disabled is true).
-  session_duration:
-    name: Session Duration in Minutes (SESSION_DURATION)
-    description: Web session lifetime in minutes (default 60).
-  emails_verified:
-    name: Mark User Emails as Verified (EMAILS_VERIFIED)
-    description: Automatically treat user email addresses as verified.
-  disable_animations:
-    name: Disable UI Animations (DISABLE_ANIMATIONS)
-    description: Disable frontend transitions and animations.
-  allow_own_account_edit:
-    name: Allow Users to Edit Own Account
-    description: Permit non-admin users to update their own profile details.
-  allow_user_signups:
-    name: User Self-Registration Mode
-    description: Control public user registration (disabled, withToken, or open).
-  signup_default_user_group_ids:
-    name: Default Signup User Group IDs
-    description: Comma-separated group IDs assigned automatically upon signup.
-  signup_default_custom_claims:
-    name: Default Signup Custom Claims (JSON)
-    description: JSON array of default custom claims assigned upon signup.
-  require_user_email:
-    name: Require User Email Address
-    description: Require email addresses for user accounts.
-  email_verification_enabled:
-    name: Enable Email Verification
-    description: Require email verification links via SMTP.
-  smtp_host:
-    name: SMTP Server Host
-    description: Hostname of your outbound SMTP mail server.
-  smtp_port:
-    name: SMTP Server Port
-    description: SMTP port (e.g., 587 for STARTTLS, 465 for TLS, 25 for plain).
-  smtp_from:
-    name: SMTP Sender Address (From)
-    description: Sender email address used for system notifications.
-  smtp_user:
-    name: SMTP Username
-    description: SMTP authentication username.
-  smtp_password:
-    name: SMTP Password
-    description: SMTP authentication password.
-  smtp_tls:
-    name: SMTP TLS Mode
-    description: TLS encryption mode (none, starttls, or tls).
-  smtp_skip_cert_verify:
-    name: SMTP Skip TLS Certificate Verification
-    description: Allow self-signed TLS certificates on the SMTP server.
-  email_login_notification_enabled:
-    name: Email New-Device Login Notifications
-    description: Send email alerts when a user signs in from a new device.
-  email_one_time_access_as_admin_enabled:
-    name: Email One-Time Access for Admins
-    description: Allow one-time login links via email for administrators.
-  email_one_time_access_as_unauthenticated_enabled:
-    name: Email One-Time Access for Users
-    description: Allow one-time login links via email for regular users.
-  email_api_key_expiration_enabled:
-    name: Email API Key Expiration Warnings
-    description: Send email notifications before API keys expire.
-  ldap_enabled:
-    name: Enable LDAP Synchronization
-    description: Enable periodic user and group synchronization from an LDAP directory.
-  ldap_url:
-    name: LDAP Server URL
-    description: LDAP or LDAPS connection URL (e.g., ldaps://ldap.example.com:636).
-  ldap_bind_dn:
-    name: LDAP Bind DN
-    description: Distinguished Name used to bind to the LDAP directory.
-  ldap_bind_password:
-    name: LDAP Bind Password
-    description: Password for the LDAP Bind DN.
-  ldap_base:
-    name: LDAP Search Base DN
-    description: Base DN for user and group searches (e.g., dc=example,dc=com).
-  ldap_user_search_filter:
-    name: LDAP User Search Filter
-    description: LDAP filter for users (default (objectClass=person)).
-  ldap_user_group_search_filter:
-    name: LDAP Group Search Filter
-    description: LDAP filter for groups (default (objectClass=groupOfNames)).
-  ldap_skip_cert_verify:
-    name: LDAP Skip TLS Certificate Verification
-    description: Allow self-signed certificates on LDAPS connections.
-  ldap_soft_delete_users:
-    name: LDAP Soft-Delete Missing Users
-    description: Disable instead of hard-deleting users removed from LDAP.
-  ldap_attribute_user_unique_identifier:
-    name: LDAP User Unique ID Attribute
-    description: LDAP attribute for immutable user ID (e.g., entryUUID or objectGUID).
-  ldap_attribute_user_username:
-    name: LDAP Username Attribute
-    description: LDAP attribute mapped to Pocket ID username (default uid).
-  ldap_attribute_user_email:
-    name: LDAP Email Attribute
-    description: LDAP attribute mapped to user email (default mail).
-  ldap_attribute_user_first_name:
-    name: LDAP First Name Attribute
-    description: LDAP attribute mapped to first name (default givenName).
-  ldap_attribute_user_last_name:
-    name: LDAP Last Name Attribute
-    description: LDAP attribute mapped to last name (default sn).
-  ldap_attribute_user_profile_picture:
-    name: LDAP Profile Picture Attribute
-    description: Optional LDAP attribute containing avatar bytes or URL.
-  ldap_attribute_group_member:
-    name: LDAP Group Member Attribute
-    description: LDAP attribute listing group members (default member).
-  ldap_attribute_group_unique_identifier:
-    name: LDAP Group Unique ID Attribute
-    description: LDAP attribute for immutable group ID (default entryUUID).
-  ldap_attribute_group_name:
-    name: LDAP Group Name Attribute
-    description: LDAP attribute mapped to group name (default cn).
-  ldap_attribute_admin_group:
-    name: LDAP Admin Group Name
-    description: Members of this LDAP group automatically receive Pocket ID admin rights.
-  metrics_enabled:
-    name: Enable Prometheus Metrics (METRICS_ENABLED)
-    description: Expose OpenTelemetry/Prometheus metrics endpoint.
-  tracing_enabled:
-    name: Enable Distributed Tracing (TRACING_ENABLED)
-    description: Enable OpenTelemetry trace export.
-  otel_exporter_otlp_endpoint:
-    name: OTLP Exporter Endpoint
-    description: OpenTelemetry Collector endpoint URL (e.g., http://otel-collector:4317).
-  otel_exporter_otlp_protocol:
-    name: OTLP Exporter Protocol
-    description: Transport protocol for OpenTelemetry export (grpc or http/protobuf).
+    description: Lock Application Configuration in the Admin UI and manage settings
+      below declaratively.
   custom_env_vars:
     name: Custom Environment Variables (1..N)
-    description: >-
-      Add any additional Pocket ID environment variables (name + value) not listed above.
-      These override built-in mappings if the same variable name is specified.
+    description: Add upstream variables that are not listed above. Names must be unique
+      and cannot replace settings managed by this app.
+    fields:
+      name:
+        name: Variable name
+        description: Valid uppercase environment variable name.
+      value:
+        name: Variable value
+        description: String, number or boolean passed to Pocket ID.
+  francis_host_psk:
+    name: Francis host pre-shared key (FRANCIS_HOST_PSK)
+    description: Secret used to authenticate with a remote Francis host. Prefer the
+      file option when possible.
+  francis_runtime_address:
+    name: Francis runtime address (FRANCIS_RUNTIME_ADDRESS)
+    description: Advanced address of the Francis runtime. Keep embedded for the standard
+      single-app setup.
+  francis_ca_file:
+    name: Francis CA certificate file (FRANCIS_CA_FILE)
+    description: Path to a CA certificate file readable by the app. The file is staged
+      privately for the rootless app process.
+  fido_cmds_url:
+    name: FIDO command metadata URL (FIDO_CMDS_URL)
+    description: Optional custom URL for the FIDO certification metadata service.
+  francis_host_jwt_file:
+    name: Francis host JWT file (FRANCIS_HOST_JWT_FILE)
+    description: Path to the JWT file used when this instance connects to a remote
+      Francis host.
+  cache_path:
+    name: Cache directory (CACHE_PATH)
+    description: Writable path for disposable cache files. The default stays in /run
+      and is cleared on restart.
+  francis_host_psk_file:
+    name: Francis host key file (FRANCIS_HOST_PSK_FILE)
+    description: Path to a file containing the remote Francis host pre-shared key.
+  restore_snapshot:
+    name: Restore snapshot
+    description: Optional exact folder name from /config/pocket-id/.snapshots. The
+      previous data is kept in a quarantine folder before switching.
+  fido_mds_url:
+    name: FIDO metadata URL (FIDO_MDS_URL)
+    description: Optional custom URL for the FIDO Metadata Service.
+  migration_backup:
+    name: Legacy backup file
+    description: Optional exact filename of a Home Assistant Supervisor backup in
+      /backup. Leave empty to detect one unambiguous backup containing the old Pocket
+      ID add-on.
+  cluster_address:
+    name: Cluster bind address (CLUSTER_ADDRESS)
+    description: Advanced Francis cluster listener address. Leave the default unless
+      configuring a multi-node deployment.
+  allowed_frame_ancestors:
+    name: Allowed frame ancestors (ALLOWED_FRAME_ANCESTORS)
+    description: Optional Content Security Policy frame-ancestors value for trusted
+      sites that embed Pocket ID.
+  accept_sqlite_storage_warning:
+    name: Accept SQLite storage warning
+    description: Dismiss the upstream warning that SQLite is not intended for large
+      clustered deployments. Enable only when you accept that limitation.
+  francis_ca:
+    name: Francis CA certificate (FRANCIS_CA)
+    description: Optional CA certificate content for a remote Francis runtime. Use
+      the file option for a certificate file.
+  migration_backup_password:
+    name: Legacy backup password
+    description: Password for an encrypted Supervisor backup. Leave empty for an unencrypted
+      backup.
+  app_env:
+    name: Application environment (APP_ENV)
+    description: Use production for normal Home Assistant installations. Development
+      enables upstream development behavior.
+  ha_enabled:
+    name: Home Assistant integration mode (HA_ENABLED)
+    description: Enable Pocket ID's Home Assistant-specific integration behavior.
+  cluster_port:
+    name: Cluster port (CLUSTER_PORT)
+    description: Advanced Francis cluster listener port.

@@ -1,15 +1,14 @@
----
 configuration:
   app_url:
     name: Anwendungs-URL (APP_URL)
-    description: >-
-      Öffentliche URL, unter der Pocket ID erreichbar ist (z.B. https://id.example.com) ohne
-      abschließenden Schrägstrich. WebAuthn-Passkeys sind fest an diese Domain gebunden!
+    description: Öffentliche URL, unter der Pocket ID erreichbar ist (z.B. https://id.example.com)
+      ohne abschließenden Schrägstrich. WebAuthn-Passkeys sind fest an diese Domain
+      gebunden!
   encryption_key:
     name: Verschlüsselungsschlüssel (ENCRYPTION_KEY)
-    description: >-
-      Mindestens 16 Bytes (empfohlen: 32-Byte Base64-String). Verschlüsselt Token-Signing-Keys.
-      Bleibt das Feld leer, wird automatisch ein sicherer Schlüssel erzeugt und gespeichert.
+    description: 'Mindestens 16 Bytes (empfohlen: 32-Byte Base64-String). Verschlüsselt
+      Token-Signing-Keys. Bleibt das Feld leer, wird automatisch ein sicherer Schlüssel
+      erzeugt und gespeichert.'
   encryption_key_file:
     name: Verschlüsselungsschlüssel-Datei (ENCRYPTION_KEY_FILE)
     description: Optionaler Dateipfad zum Encryption-Key (überschreibt encryption_key).
@@ -20,15 +19,11 @@ configuration:
     name: Prozess Gruppen-ID (PGID)
     description: Linux-GID für den rootless Betrieb von Pocket ID (Standard 1000).
   auto_migrate_from_v2:
-    name: Automatische Migration von Pocket ID v2
-    description: >-
-      Erkennt bestehende Daten aus einschmidt's Pocket ID v2 Add-on und übernimmt Datenbank,
-      Uploads und Schlüssel zerstörungsfrei inkl. Pre-Migration-Snapshot.
-  inject_footer_branding:
-    name: Footer-Info & Support-Links einblenden
-    description: >-
-      Fügt Entwickler-Infos, Support-Button (PayPal) und Home-Assistant-Hub-Links in den
-      Footer der Startseite und des Dashboards ein.
+    name: Aus dem alten v2-Add-on migrieren
+    description: Beim ersten Start wird das alte einschmidt-Pocket-ID-Add-on aus einem
+      Supervisor-Backup unter /backup importiert. Das Backup bleibt unverändert. Für
+      verschlüsselte Backups wird das Passwort benötigt. Vor der Migration wird ein
+      vollständiges Backup empfohlen.
   port:
     name: HTTP-Port (PORT)
     description: Direkter TCP-Port von Pocket ID (Standard 1411).
@@ -37,11 +32,12 @@ configuration:
     description: Netzwerk-Interface IP-Adresse (Standard 0.0.0.0).
   internal_app_url:
     name: Interne Anwendungs-URL (INTERNAL_APP_URL)
-    description: Optionale interne Basis-URL für OIDC-Discovery-Endpunkte (Token, JWKS, Userinfo).
+    description: Optionale interne Basis-URL für OIDC-Discovery-Endpunkte (Token,
+      JWKS, Userinfo).
   trust_proxy:
     name: Reverse Proxy vertrauen (TRUST_PROXY)
-    description: >-
-      Kommagetrennte Proxy-IPs/CIDRs oder "true", um X-Forwarded-For / X-Real-IP auszuwerten.
+    description: Kommagetrennte Proxy-IPs/CIDRs oder "true", um X-Forwarded-For /
+      X-Real-IP auszuwerten.
   trusted_platform:
     name: Trusted Platform Header (TRUSTED_PLATFORM)
     description: Header-Name für die echte Client-IP (z.B. CF-Connecting-IP bei Cloudflare).
@@ -59,7 +55,8 @@ configuration:
     description: Aktiviert Systemd Socket Activation (nicht kombinierbar mit unix_socket).
   tls_cert_file:
     name: TLS-Zertifikatsdatei (TLS_CERT_FILE)
-    description: Optionaler Pfad zum PEM-Zertifikat (z.B. /ssl/fullchain.pem) für direktes HTTPS.
+    description: Optionaler Pfad zum PEM-Zertifikat (z.B. /ssl/fullchain.pem) für
+      direktes HTTPS.
   tls_key_file:
     name: TLS-Schlüsseldatei (TLS_KEY_FILE)
     description: Optionaler Pfad zum privaten PEM-Schlüssel (z.B. /ssl/privkey.pem).
@@ -72,20 +69,13 @@ configuration:
   local_ipv6_ranges:
     name: Lokale IPv6-Bereiche (LOCAL_IPV6_RANGES)
     description: Kommagetrennte IPv6-CIDRs, die als lokales Netzwerk behandelt werden.
-  actors_port:
-    name: Interner Actors UDP-Port (ACTORS_PORT)
-    description: UDP-Port für die interne Pocket ID v3 Task-Runtime (Standard 1414).
-  actors_host:
-    name: Interner Actors Host (ACTORS_HOST)
-    description: Bind-Adresse der internen Task-Runtime (Standard 0.0.0.0).
   db_connection_string:
-    name: Datenbank-Verbindungszeichenfolge (DB_CONNECTION_STRING)
-    description: >-
-      Leer lassen für verwaltetes SQLite im App-Konfigurationsordner oder PostgreSQL-URL angeben
-      (postgres://user:pass@host:5432/pocketid).
+    name: Datenbankverzeichnis (DB_CONNECTION_STRING)
+    description: Verzeichnis, in dem Pocket ID pocket-id.db und francis.db ablegt.
+      Standard ist der persistente Konfigurationsordner der App.
   db_connection_string_file:
-    name: Datenbank-Verbindungsdatei (DB_CONNECTION_STRING_FILE)
-    description: Optionaler Dateipfad mit dem Datenbank-Connection-String.
+    name: Datei mit Datenbankverzeichnis (DB_CONNECTION_STRING_FILE)
+    description: Optionale Datei, deren Inhalt den Pfad zum Datenbankverzeichnis angibt.
   file_backend:
     name: Datei-Speicher-Backend (FILE_BACKEND)
     description: Speicherort für Avatare und Logos (filesystem, database oder s3).
@@ -118,16 +108,15 @@ configuration:
     description: Deaktiviert neuere AWS-SDK-Checksummen für inkompatible S3-Anbieter.
   allow_downgrade:
     name: Datenbank-Downgrade erlauben (ALLOW_DOWNGRADE)
-    description: Erlaubt den Start einer älteren Version auf einer bereits migrierten Datenbank.
-  dismiss_sqlite_storage_warning:
-    name: SQLite-Netzwerkspeicher-Warnung ausblenden
-    description: Blendet die Warnung im Admin-UI aus, falls SQLite auf einem Netzlaufwerk liegt.
+    description: Erlaubt den Start einer älteren Version auf einer bereits migrierten
+      Datenbank.
   allow_insecure_callback_urls:
     name: Unsichere HTTP Callback-URLs erlauben
     description: Erlaubt http:// OIDC Redirect-URIs außerhalb von localhost.
   disable_rate_limiting:
     name: Integriertes Rate-Limiting deaktivieren
-    description: Deaktiviert Rate-Limits (nur aktivieren, wenn dein Reverse Proxy dies übernimmt).
+    description: Deaktiviert Rate-Limits (nur aktivieren, wenn dein Reverse Proxy
+      dies übernimmt).
   static_api_key:
     name: Statischer Admin-API-Schlüssel (STATIC_API_KEY)
     description: Optionaler deklarativer Admin-API-Key (mindestens 16 Zeichen).
@@ -136,7 +125,8 @@ configuration:
     description: Optionaler Dateipfad zum statischen API-Key.
   audit_log_retention_days:
     name: Audit-Log Aufbewahrungsdauer (Tage)
-    description: Anzahl der Tage, wie lange Audit-Log-Einträge gespeichert werden (Standard 90).
+    description: Anzahl der Tage, wie lange Audit-Log-Einträge gespeichert werden
+      (Standard 90).
   outbound_allowed_hosts_scim:
     name: Erlaubte ausgehende Hosts - SCIM
     description: Erlaubte Ziele für SCIM-Provisioning (Standard private,loopback).
@@ -178,7 +168,8 @@ configuration:
     description: Gibt Logs strukturiert als JSON aus.
   log_query_args:
     name: Datenbank-Query-Parameter loggen
-    description: Protokolliert SQL-Parameter im Debug-Log (enthält personenbezogene Daten!).
+    description: Protokolliert SQL-Parameter im Debug-Log (enthält personenbezogene
+      Daten!).
   analytics_disabled:
     name: Täglichen Instanz-Heartbeat deaktivieren
     description: Deaktiviert den anonymen täglichen Zähler aktiver Instanzen.
@@ -190,141 +181,84 @@ configuration:
     description: Eigener Mirror für selfh.st Icons oder "disabled" zum Deaktivieren.
   ui_config_disabled:
     name: UI-Einstellungen per Umgebungsvariablen überschreiben
-    description: Sperrt die Konfiguration im Admin-UI und steuert alles deklarativ über untenstehende Optionen.
-  app_name:
-    name: Angezeigter Anwendungsname (APP_NAME)
-    description: Eigener Titel auf der Login-Seite (wenn ui_config_disabled aktiv ist).
-  session_duration:
-    name: Sitzungsdauer in Minuten (SESSION_DURATION)
-    description: Gültigkeit einer Web-Sitzung in Minuten (Standard 60).
-  emails_verified:
-    name: E-Mail-Adressen als verifiziert markieren
-    description: Behandelt Benutzer-E-Mail-Adressen automatisch als verifiziert.
-  disable_animations:
-    name: UI-Animationen deaktivieren
-    description: Deaktiviert Übergänge und Animationen in der Weboberfläche.
-  allow_own_account_edit:
-    name: Eigenes Profil bearbeiten erlauben
-    description: Erlaubt Benutzern das Bearbeiten der eigenen Kontodaten.
-  allow_user_signups:
-    name: Selbstregistrierung von Benutzern
-    description: Steuert die Registrierung neuer Konten (disabled, withToken oder open).
-  signup_default_user_group_ids:
-    name: Standard-Benutzergruppen bei Registrierung
-    description: Kommagetrennte Gruppen-IDs für neu registrierte Benutzer.
-  signup_default_custom_claims:
-    name: Standard Custom Claims bei Registrierung (JSON)
-    description: JSON-Array mit Standard-Claims für neue Benutzer.
-  require_user_email:
-    name: E-Mail-Adresse für Benutzer erforderlich
-    description: Erzwingt eine E-Mail-Adresse bei Benutzerkonten.
-  email_verification_enabled:
-    name: E-Mail-Verifizierung aktivieren
-    description: Verlangt eine Bestätigung der E-Mail-Adresse per SMTP.
-  smtp_host:
-    name: SMTP-Server Host
-    description: Hostname des ausgehenden Mailservers.
-  smtp_port:
-    name: SMTP-Server Port
-    description: SMTP-Port (z.B. 587 für STARTTLS, 465 für TLS, 25 unverschlüsselt).
-  smtp_from:
-    name: SMTP-Absenderadresse (From)
-    description: Absenderadresse für System-E-Mails.
-  smtp_user:
-    name: SMTP-Benutzername
-    description: Benutzername für die SMTP-Authentifizierung.
-  smtp_password:
-    name: SMTP-Passwort
-    description: Passwort für die SMTP-Authentifizierung.
-  smtp_tls:
-    name: SMTP TLS-Modus
-    description: Verschlüsselungsmodus (none, starttls oder tls).
-  smtp_skip_cert_verify:
-    name: SMTP TLS-Zertifikatsprüfung überspringen
-    description: Erlaubt selbstsignierte Zertifikate auf dem SMTP-Server.
-  email_login_notification_enabled:
-    name: E-Mail bei Anmeldung von neuem Gerät
-    description: Sendet eine Warnung bei Login von einem unbekannten Gerät.
-  email_one_time_access_as_admin_enabled:
-    name: Einmal-Zugangslinks per E-Mail für Admins
-    description: Erlaubt Admins Einmal-Login-Links per E-Mail.
-  email_one_time_access_as_unauthenticated_enabled:
-    name: Einmal-Zugangslinks per E-Mail für Benutzer
-    description: Erlaubt regulären Benutzern Einmal-Login-Links per E-Mail.
-  email_api_key_expiration_enabled:
-    name: E-Mail-Warnung vor Ablauf von API-Keys
-    description: Benachrichtigt rechtzeitig vor dem Ablaufen eines API-Schlüssels.
-  ldap_enabled:
-    name: LDAP-Synchronisation aktivieren
-    description: Aktiviert die regelmäßige Synchronisation von Benutzern und Gruppen per LDAP.
-  ldap_url:
-    name: LDAP-Server URL
-    description: LDAP- oder LDAPS-Verbindungs-URL (z.B. ldaps://ldap.example.com:636).
-  ldap_bind_dn:
-    name: LDAP Bind-DN
-    description: Distinguished Name für die LDAP-Anmeldung.
-  ldap_bind_password:
-    name: LDAP Bind-Passwort
-    description: Passwort für den LDAP Bind-DN.
-  ldap_base:
-    name: LDAP Such-Basis-DN
-    description: Basis-DN für Benutzer- und Gruppensuchen (z.B. dc=example,dc=com).
-  ldap_user_search_filter:
-    name: LDAP Benutzer-Suchfilter
-    description: LDAP-Filter für Benutzer (Standard (objectClass=person)).
-  ldap_user_group_search_filter:
-    name: LDAP Gruppen-Suchfilter
-    description: LDAP-Filter für Gruppen (Standard (objectClass=groupOfNames)).
-  ldap_skip_cert_verify:
-    name: LDAP TLS-Zertifikatsprüfung überspringen
-    description: Erlaubt selbstsignierte Zertifikate bei LDAPS.
-  ldap_soft_delete_users:
-    name: Fehlende LDAP-Benutzer nur deaktivieren (Soft-Delete)
-    description: Deaktiviert im LDAP gelöschte Benutzer statt sie endgültig zu entfernen.
-  ldap_attribute_user_unique_identifier:
-    name: LDAP Attribut - Eindeutige Benutzer-ID
-    description: LDAP-Attribut für unveränderliche Benutzer-ID (z.B. entryUUID).
-  ldap_attribute_user_username:
-    name: LDAP Attribut - Benutzername
-    description: LDAP-Attribut für den Benutzernamen (Standard uid).
-  ldap_attribute_user_email:
-    name: LDAP Attribut - E-Mail
-    description: LDAP-Attribut für die E-Mail-Adresse (Standard mail).
-  ldap_attribute_user_first_name:
-    name: LDAP Attribut - Vorname
-    description: LDAP-Attribut für den Vornamen (Standard givenName).
-  ldap_attribute_user_last_name:
-    name: LDAP Attribut - Nachname
-    description: LDAP-Attribut für den Nachnamen (Standard sn).
-  ldap_attribute_user_profile_picture:
-    name: LDAP Attribut - Profilbild
-    description: Optionales LDAP-Attribut für Avatar-Daten oder -URL.
-  ldap_attribute_group_member:
-    name: LDAP Attribut - Gruppenmitglied
-    description: LDAP-Attribut für Gruppenmitglieder (Standard member).
-  ldap_attribute_group_unique_identifier:
-    name: LDAP Attribut - Eindeutige Gruppen-ID
-    description: LDAP-Attribut für unveränderliche Gruppen-ID (Standard entryUUID).
-  ldap_attribute_group_name:
-    name: LDAP Attribut - Gruppenname
-    description: LDAP-Attribut für den Gruppennamen (Standard cn).
-  ldap_attribute_admin_group:
-    name: LDAP Admin-Gruppenname
-    description: Mitglieder dieser LDAP-Gruppe erhalten automatisch Admin-Rechte.
-  metrics_enabled:
-    name: Prometheus-Metriken aktivieren (METRICS_ENABLED)
-    description: Aktiviert den OpenTelemetry/Prometheus-Metrik-Endpunkt.
-  tracing_enabled:
-    name: Distributed Tracing aktivieren (TRACING_ENABLED)
-    description: Aktiviert den OpenTelemetry Trace-Export.
-  otel_exporter_otlp_endpoint:
-    name: OTLP Exporter Endpunkt
-    description: OpenTelemetry Collector Endpunkt-URL (z.B. http://otel-collector:4317).
-  otel_exporter_otlp_protocol:
-    name: OTLP Exporter Protokoll
-    description: Transportprotokoll für OpenTelemetry (grpc oder http/protobuf).
+    description: Sperrt die Konfiguration im Admin-UI und steuert alles deklarativ
+      über untenstehende Optionen.
   custom_env_vars:
     name: Benutzerdefinierte Umgebungsvariablen (1..N)
-    description: >-
-      Beliebig viele zusätzliche Pocket-ID Umgebungsvariablen (Name + Wert) hinzufügen.
-      Überschreiben bei Namensgleichheit die oben gesetzten Standardwerte.
+    description: Upstream-Variablen ergänzen, die oben nicht angeboten werden. Namen
+      müssen eindeutig sein und dürfen keine von der App verwalteten Einstellungen ersetzen.
+    fields:
+      name:
+        name: Variablenname
+        description: Gültiger Umgebungsvariablenname in Großbuchstaben.
+      value:
+        name: Variablenwert
+        description: Text, Zahl oder Wahrheitswert für Pocket ID.
+  francis_host_psk:
+    name: Francis-Host-Pre-Shared-Key (FRANCIS_HOST_PSK)
+    description: Geheimnis zur Anmeldung an einem entfernten Francis-Host. Wenn möglich,
+      die Dateioption verwenden.
+  francis_runtime_address:
+    name: Francis-Laufzeitadresse (FRANCIS_RUNTIME_ADDRESS)
+    description: Erweiterte Adresse der Francis-Laufzeit. Für den normalen Einzelbetrieb
+      embedded beibehalten.
+  francis_ca_file:
+    name: Francis-CA-Zertifikatsdatei (FRANCIS_CA_FILE)
+    description: Pfad zu einer CA-Zertifikatsdatei, die die App lesen kann. Die Datei
+      wird privat für den rootless App-Prozess bereitgestellt.
+  fido_cmds_url:
+    name: FIDO-Command-Metadaten-URL (FIDO_CMDS_URL)
+    description: Optionale eigene URL für den FIDO-Zertifizierungsdienst.
+  francis_host_jwt_file:
+    name: Francis-Host-JWT-Datei (FRANCIS_HOST_JWT_FILE)
+    description: Pfad zur JWT-Datei für die Verbindung mit einem entfernten Francis-Host.
+  cache_path:
+    name: Cache-Verzeichnis (CACHE_PATH)
+    description: Beschreibbarer Pfad für entbehrliche Cache-Dateien. Standardmäßig
+      liegt der Cache unter /run und wird beim Neustart geleert.
+  francis_host_psk_file:
+    name: Francis-Host-Schlüsseldatei (FRANCIS_HOST_PSK_FILE)
+    description: Pfad zu einer Datei mit dem Francis-Host-Pre-Shared-Key.
+  restore_snapshot:
+    name: Snapshot wiederherstellen
+    description: Optionaler exakter Ordnername unter /config/pocket-id/.snapshots.
+      Vor dem Umschalten bleiben die bisherigen Daten in einem Quarantäneordner erhalten.
+  fido_mds_url:
+    name: FIDO-Metadaten-URL (FIDO_MDS_URL)
+    description: Optionale eigene URL für den FIDO Metadata Service.
+  migration_backup:
+    name: Dateiname des alten Backups
+    description: Optionaler exakter Dateiname eines Home-Assistant-Supervisor-Backups
+      unter /backup. Leer lassen, um genau ein Backup mit dem alten Pocket-ID-Add-on
+      automatisch zu erkennen.
+  cluster_address:
+    name: Cluster-Bind-Adresse (CLUSTER_ADDRESS)
+    description: Erweiterte Listener-Adresse des Francis-Clusters. Für den normalen
+      Einzelbetrieb unverändert lassen.
+  allowed_frame_ancestors:
+    name: Erlaubte Frame-Ursprünge (ALLOWED_FRAME_ANCESTORS)
+    description: Optionaler Content-Security-Policy-Wert für vertrauenswürdige Websites,
+      die Pocket ID einbetten.
+  accept_sqlite_storage_warning:
+    name: SQLite-Warnung akzeptieren
+    description: Blendet den Upstream-Hinweis aus, dass SQLite nicht für große Cluster
+      gedacht ist. Nur aktivieren, wenn diese Einschränkung akzeptiert wird.
+  francis_ca:
+    name: Francis-CA-Zertifikat (FRANCIS_CA)
+    description: Optionaler Inhalt des CA-Zertifikats für eine entfernte Francis-Laufzeit.
+      Für Zertifikatsdateien die Dateioption verwenden.
+  migration_backup_password:
+    name: Passwort des alten Backups
+    description: Passwort für ein verschlüsseltes Supervisor-Backup. Bei unverschlüsselten
+      Backups leer lassen.
+  app_env:
+    name: Anwendungsumgebung (APP_ENV)
+    description: Für Home Assistant normalerweise production verwenden. development
+      aktiviert das Entwicklungsverhalten des Upstreams.
+  ha_enabled:
+    name: Home-Assistant-Integrationsmodus (HA_ENABLED)
+    description: Aktiviert die Home-Assistant-spezifischen Integrationsfunktionen
+      von Pocket ID.
+  cluster_port:
+    name: Cluster-Port (CLUSTER_PORT)
+    description: Erweiterter Listener-Port des Francis-Clusters.

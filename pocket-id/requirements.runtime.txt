@@ -1,0 +1,2 @@
+securetar==2026.10.0 \
+    --hash=sha256:0cc81a15b09fab5c1b878ca5ea330033bde444c80919b564185535ff006d17fa

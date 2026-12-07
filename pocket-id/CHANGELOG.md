@@ -1,10 +1,10 @@
 # Changelog
 
-## 3-beta_20261207
+## 3.0.0-dev.20261207
 
-### Upstream Changes (`pocket-id/pocket-id` -> `main`)
-- Initial `v3` (`next`) Home Assistant App release tracking `pocket-id/pocket-id` `main` branch.
-- Multi-architecture Alpine build (`amd64`, `aarch64`, `armv7`, `armhf`, `i386`) with Go `1.27.3` & Node `22.14.0` / pnpm `10.6.5`.
-- Fail-safe v2 -> v3 migration engine (`einschmidt/app-pocket-id` compatible).
-- Automatic pre-upgrade SQLite online snapshots and rootless `PUID`/`PGID` privilege drop.
-- Full Pocket ID v3 environment configuration + `1..N` `custom_env_vars`.
+- Initial experimental Home Assistant app implementation for the Pocket ID v3 development track.
+- Preferred upstream image: ghcr.io/pocket-id/pocket-id:v3. The tag was unavailable at the initial registry check, so the pinned source uses ghcr.io/pocket-id/pocket-id:next.
+- Initial next image metadata: v2.19.2-next, digest sha256:e7136475b2621be7bc5b69987c5237e3d149ec739e4d6cf359ded8c395aa7ef7, source commit 26d408c1a91f10b7ceb172a548ad6307951487a4.
+- Added the v2 Supervisor backup importer, encrypted backup password support, SQLite and archive validation, rootless PUID/PGID startup, verified upgrade snapshots, and restore with quarantine.
+- Built from pinned upstream source for amd64, aarch64, armv7, armhf and i386 on the seb5594 Alpine Home Assistant base image.
+- Added current Pocket ID environment options, private staging for supported secret files, extra custom environment variables, and checked frontend footer branding.
