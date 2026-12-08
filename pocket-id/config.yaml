@@ -1,5 +1,5 @@
 name: Pocket ID (Experimental v3)
-version: 3.0.0-dev.20261208.3
+version: 3.0.0-dev.20261208.4
 slug: pocket-id
 description: Experimental Pocket ID development build with rootless execution, complete
   upstream environment configuration, and a non-destructive Supervisor backup importer

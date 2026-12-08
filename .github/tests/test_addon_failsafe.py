@@ -38,6 +38,7 @@ migration = load_module("pocket_id_migrate", SCRIPTS / "pocket-id-migrate.py")
 snapshot = load_module("pocket_id_snapshot", SCRIPTS / "pocket-id-snapshot.py")
 restore = load_module("pocket_id_restore", SCRIPTS / "pocket-id-restore.py")
 options_migration = load_module("pocket_id_options", SCRIPTS / "pocket-id-options.py")
+schema_repair = load_module("pocket_id_schema_repair", SCRIPTS / "pocket-id-schema-repair.py")
 proxy = load_module("pocket_id_ingress_proxy", SCRIPTS / "footer_injector_proxy.py")
 
 
@@ -48,6 +49,58 @@ def make_db(path: Path, username: str = "sebastian") -> bytes:
         database.execute("INSERT INTO users VALUES ('u1', ?)", (username,))
         database.commit()
     return path.read_bytes()
+
+
+def make_v310_handover_database(data_dir: Path) -> Path:
+    """Model the exact old-name schema that Pocket ID upgrade v3.10 handed to goose."""
+    data_dir.mkdir(parents=True, exist_ok=True)
+    database_path = data_dir / "pocket-id.db"
+    with closing(sqlite3.connect(database_path)) as db:
+        db.executescript("""
+            PRAGMA foreign_keys = ON;
+            CREATE TABLE goose_db_version (id INTEGER PRIMARY KEY AUTOINCREMENT, version_id BIGINT NOT NULL, is_applied BOOLEAN NOT NULL);
+            INSERT INTO goose_db_version (version_id, is_applied) VALUES (0, 1), (20261114130000, 1);
+            CREATE TABLE oidc_claim_mapping_policies (
+                id TEXT NOT NULL PRIMARY KEY, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                name TEXT NOT NULL, is_default BOOLEAN NOT NULL DEFAULT FALSE, claim_mappings BLOB NOT NULL
+            );
+            CREATE UNIQUE INDEX idx_oidc_claim_mapping_policies_default
+                ON oidc_claim_mapping_policies (is_default) WHERE is_default;
+            CREATE TABLE oidc_clients (
+                id TEXT NOT NULL PRIMARY KEY, notes TEXT,
+                claim_mapping_policy_id TEXT REFERENCES oidc_claim_mapping_policies(id) ON DELETE SET NULL
+            );
+            CREATE TABLE oidc_clients_allowed_user_groups (
+                oidc_client_id TEXT NOT NULL REFERENCES oidc_clients(id), user_group_id TEXT NOT NULL
+            );
+            CREATE TABLE oidc_clients_allowed_apis (
+                oidc_client_id TEXT NOT NULL REFERENCES oidc_clients(id), api_id TEXT NOT NULL
+            );
+            CREATE INDEX idx_oidc_clients_allowed_apis_api_id ON oidc_clients_allowed_apis(api_id);
+            CREATE TABLE oidc_clients_allowed_api_permissions (
+                oidc_client_id TEXT NOT NULL REFERENCES oidc_clients(id), api_permission_id TEXT NOT NULL
+            );
+            CREATE TABLE user_authorized_oidc_clients (
+                user_id TEXT NOT NULL, oidc_client_id TEXT NOT NULL REFERENCES oidc_clients(id)
+            );
+            CREATE TABLE oidc_custom_scopes (id TEXT NOT NULL PRIMARY KEY, oidc_client_id TEXT NOT NULL);
+            CREATE TABLE scim_service_providers (id TEXT NOT NULL PRIMARY KEY, oidc_client_id TEXT NOT NULL);
+            INSERT INTO oidc_claim_mapping_policies (id, name, is_default, claim_mappings)
+                VALUES ('policy-1', 'Keep me', 1, X'7B7D');
+            INSERT INTO oidc_clients (id, notes, claim_mapping_policy_id)
+                VALUES ('client-1', 'Existing client', 'policy-1');
+            INSERT INTO oidc_clients_allowed_user_groups VALUES ('client-1', 'group-1');
+            INSERT INTO oidc_clients_allowed_apis VALUES ('client-1', 'api-1');
+            INSERT INTO oidc_clients_allowed_api_permissions VALUES ('client-1', 'permission-1');
+            INSERT INTO user_authorized_oidc_clients VALUES ('user-1', 'client-1');
+            INSERT INTO oidc_custom_scopes VALUES ('scope-1', 'client-1');
+            INSERT INTO scim_service_providers VALUES ('provider-1', 'client-1');
+        """)
+        db.commit()
+    (data_dir / ".migration-source.json").write_text(
+        json.dumps({"source_server_version": "v2.19.3"}), encoding="utf-8"
+    )
+    return database_path
 
 
 def tar_add_bytes(archive: tarfile.TarFile, name: str, payload: bytes, kind=tarfile.REGTYPE):
@@ -93,7 +146,7 @@ def test_manifest_options_translations_arches_and_official_pngs():
     build = yaml.safe_load((APP / "build.yaml").read_text(encoding="utf-8"))
     expected = {"amd64", "aarch64", "armv7", "armhf", "i386"}
     assert config["stage"] == "experimental"
-    assert config["version"] == "3.0.0-dev.20261208.3"
+    assert config["version"] == "3.0.0-dev.20261208.4"
     assert config["image"] == "ghcr.io/seb5594/hass-pocket-id-app"
     assert not config.get("hassio_api", False)
     assert set(config["options"]) == {
@@ -140,6 +193,7 @@ def test_manifest_options_translations_arches_and_official_pngs():
     assert "UPSTREAM_IMAGE_DIGEST" in dockerfile
     assert "func upgradeLegacyDatabase" in dockerfile
     assert "upstream-v2-upgrade-supported" in dockerfile
+    assert "COPY rootfs /" in dockerfile
     assert '[ "${BUILD_ARCH}" = "amd64" ]' in dockerfile
     assert "distroless" not in dockerfile.lower()
     assert not (ROOT / "github").exists()
@@ -677,6 +731,120 @@ def test_v2193_supervisor_backup_is_imported_only_for_supported_v3_upgrader(tmp_
     assert "will be upgraded by that tool on first startup" in capsys.readouterr().err
 
 
+def test_v310_schema_handover_is_repaired_atomically_with_snapshot(tmp_path: Path, monkeypatch):
+    data_dir = tmp_path / "config" / "pocket-id"
+    database_path = make_v310_handover_database(data_dir)
+    monkeypatch.setattr(
+        schema_repair,
+        "MIGRATION_FILE",
+        APP / "rootfs" / "usr" / "local" / "share" / "pocket-id" / "migrations"
+        / "20261114125995_rename_oidc_clients_to_clients.sqlite.sql",
+    )
+    snapshot_path: list[Path] = []
+
+    def create_snapshot(path: Path):
+        snapshot_path.append(snapshot.create_snapshot(path, "schema_repair_test"))
+
+    assert schema_repair.repair_database(data_dir, create_snapshot) is True
+    assert len(snapshot_path) == 1 and snapshot_path[0] is not None
+    with closing(sqlite3.connect(database_path)) as db:
+        tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        indexes = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='index'")}
+        assert schema_repair.NEW_TABLES.issubset(tables)
+        assert not schema_repair.OLD_TABLES.intersection(tables)
+        assert schema_repair.NEW_INDEXES.issubset(indexes)
+        assert not schema_repair.OLD_INDEXES.intersection(indexes)
+        assert db.execute(
+            "SELECT name, claim_mappings FROM claim_mapping_policies WHERE id='policy-1'"
+        ).fetchone() == ("Keep me", b"{}")
+        assert db.execute(
+            "SELECT id, notes, claim_mapping_policy_id FROM clients WHERE id='client-1'"
+        ).fetchone() == ("client-1", "Existing client", "policy-1")
+        assert db.execute(
+            "SELECT client_id, api_id FROM clients_allowed_apis"
+        ).fetchone() == ("client-1", "api-1")
+        assert not list(db.execute("PRAGMA foreign_key_check"))
+        assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+    with closing(sqlite3.connect(snapshot_path[0] / "pocket-id.db")) as saved:
+        saved_tables = {row[0] for row in saved.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        assert "oidc_claim_mapping_policies" in saved_tables
+        assert "claim_mapping_policies" not in saved_tables
+        assert saved.execute(
+            "SELECT name FROM oidc_claim_mapping_policies WHERE id='policy-1'"
+        ).fetchone() == ("Keep me",)
+
+    assert schema_repair.repair_database(data_dir, create_snapshot) is False
+    assert len(snapshot_path) == 1
+
+
+def test_schema_repair_refuses_unknown_layout_without_snapshot_or_changes(tmp_path: Path, monkeypatch):
+    data_dir = tmp_path / "config" / "pocket-id"
+    database_path = make_v310_handover_database(data_dir)
+    monkeypatch.setattr(
+        schema_repair,
+        "MIGRATION_FILE",
+        APP / "rootfs" / "usr" / "local" / "share" / "pocket-id" / "migrations"
+        / "20261114125995_rename_oidc_clients_to_clients.sqlite.sql",
+    )
+    with closing(sqlite3.connect(database_path)) as db:
+        db.execute("DROP TABLE oidc_custom_scopes")
+        db.commit()
+    before = database_path.read_bytes()
+    snapshots = []
+
+    with pytest.raises(schema_repair.SchemaRepairError, match="does not match the known"):
+        schema_repair.repair_database(data_dir, lambda path: snapshots.append(path))
+
+    assert snapshots == []
+    assert database_path.read_bytes() == before
+
+
+def test_schema_repair_requires_snapshot_to_succeed_before_database_change(tmp_path: Path, monkeypatch):
+    data_dir = tmp_path / "config" / "pocket-id"
+    database_path = make_v310_handover_database(data_dir)
+    monkeypatch.setattr(
+        schema_repair,
+        "MIGRATION_FILE",
+        APP / "rootfs" / "usr" / "local" / "share" / "pocket-id" / "migrations"
+        / "20261114125995_rename_oidc_clients_to_clients.sqlite.sql",
+    )
+    before = database_path.read_bytes()
+
+    def fail_snapshot(_path: Path):
+        raise RuntimeError("snapshot failed")
+
+    with pytest.raises(RuntimeError, match="snapshot failed"):
+        schema_repair.repair_database(data_dir, fail_snapshot)
+
+    assert database_path.read_bytes() == before
+    with closing(sqlite3.connect(database_path)) as db:
+        assert "claim_mapping_policies" not in schema_repair.object_names(db, "table")
+
+
+def test_schema_repair_rolls_back_partial_sql_when_upstream_migration_fails(tmp_path: Path, monkeypatch):
+    data_dir = tmp_path / "config" / "pocket-id"
+    database_path = make_v310_handover_database(data_dir)
+    failed_migration = tmp_path / "failing-migration.sql"
+    failed_migration.write_text(
+        "ALTER TABLE oidc_clients RENAME TO clients;\nDROP INDEX missing_upstream_index;\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(schema_repair, "MIGRATION_FILE", failed_migration)
+    snapshots = []
+
+    with pytest.raises(schema_repair.SchemaRepairError, match="Could not apply"):
+        schema_repair.repair_database(data_dir, lambda path: snapshots.append(path))
+
+    assert snapshots == [data_dir]
+    with closing(sqlite3.connect(database_path)) as db:
+        tables = schema_repair.object_names(db, "table")
+        assert "oidc_clients" in tables and "clients" not in tables
+        assert "oidc_claim_mapping_policies" in tables and "claim_mapping_policies" not in tables
+        assert db.execute(
+            "SELECT name FROM oidc_claim_mapping_policies WHERE id='policy-1'"
+        ).fetchone() == ("Keep me",)
+
+
 @pytest.mark.parametrize(
     ("source_version", "upstream_version", "error"),
     [
@@ -891,6 +1059,7 @@ def test_rootless_bootstrap_and_service_order_are_explicit_and_fail_safe():
     assert 'DATA_DIR="' + dollar + '{CONFIG_DIR}/pocket-id"' in bootstrap
     assert "PUID and PGID must be non-root numeric IDs" in bootstrap
     assert "pocket-id-migrate.py" in bootstrap and "pocket-id-snapshot.py" in bootstrap
+    assert "pocket-id-schema-repair.py" in bootstrap
     assert "migration.import_backup" in bootstrap
     assert "Bootstrap failed during" in bootstrap
     assert "large upload directories may take a while" in bootstrap
@@ -907,6 +1076,7 @@ def test_rootless_bootstrap_and_service_order_are_explicit_and_fail_safe():
     assert '! -e "${DATA_DIR}"' in bootstrap
     assert bootstrap.index("pocket-id-migrate.py") < bootstrap.index('mkdir -p "' + dollar + '{DATA_DIR}"')
     assert bootstrap.index("pocket-id-snapshot.py") < bootstrap.index("printf")
+    assert bootstrap.index("pocket-id-snapshot.py") < bootstrap.index("pocket-id-schema-repair.py")
     assert "exec su-exec" in service
     assert 'if [[ "${PUID}" -eq 0 ]]' not in service
     assert 'INJECT_ENABLED="false"' in proxy

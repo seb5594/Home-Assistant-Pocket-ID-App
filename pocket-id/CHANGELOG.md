@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.0.0-dev.20261208.4 (2026-12-08 16:15 UTC)
+
+- Repair the exact SQLite schema handover produced by the Pocket ID v3.10 upgrader, which marked old OIDC table names as the v3 baseline and skipped the v3.11 rename migration.
+- Create and verify a recovery snapshot before applying the upstream v3.11 table and column rename in one transaction.
+- Validate renamed tables, indexes, foreign keys, SQLite integrity, and row counts; unknown layouts are left untouched with a clear startup error.
+
 ## 3.0.0-dev.20261208.3 (2026-12-08 13:12 UTC)
 
 - Upstream image: ghcr.io/pocket-id/pocket-id:next (v2.19.2-next)

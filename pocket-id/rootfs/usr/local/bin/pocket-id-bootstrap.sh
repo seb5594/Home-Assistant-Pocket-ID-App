@@ -160,6 +160,12 @@ elif [[ -z "${PREVIOUS_VERSION}" && ( -f "${DATA_DIR}/pocket-id.db" || -f "${DAT
     python3 /usr/local/bin/pocket-id-snapshot.py --data-dir "${DATA_DIR}" --reason "initial_${CURRENT_VERSION}"
 fi
 
+# Pocket ID upgrade tool v3.10 marked its old OIDC table layout as the v3 baseline.
+# That made the later rename migration (v3.11) appear already applied. Repair only
+# this exact, verified SQLite layout, and snapshot it before changing the schema.
+BOOTSTRAP_STEP="Checking Pocket ID v3 schema compatibility"
+python3 /usr/local/bin/pocket-id-schema-repair.py --data-dir "${DATA_DIR}"
+
 if [[ -L "${SECRET_DIR}" ]]; then
     bashio::log.fatal "Runtime secret directory must not be a symlink."
     exit 1
