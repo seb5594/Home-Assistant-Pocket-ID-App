@@ -3,9 +3,9 @@
   "preferred_image": "ghcr.io/pocket-id/pocket-id:v3",
   "fallback_image": "ghcr.io/pocket-id/pocket-id:next",
   "upstream_image": "ghcr.io/pocket-id/pocket-id:next",
-  "last_commit_sha": "35881c539b29259206c4bf82213c840cb8b5a79b",
-  "last_image_digest": "sha256:0e124bcc761f89e2956ca5755e15e93782d5ce9a8ddca7f278de4bb00c8da123",
+  "last_commit_sha": "7c74cb2cac335016fbfc7e528bb22f6bccc1ff71",
+  "last_image_digest": "sha256:c28efba07d9ec37b2d4f866519d71fdd4989088ed4243341796090967778d4bf",
   "last_upstream_version": "v2.19.2-next",
-  "last_version": "3.0.0-dev.20261208.2",
-  "last_updated": "2026-12-08T12:44:00+00:00"
+  "last_version": "3.0.0-dev.20261208.3",
+  "last_updated": "2026-12-08T13:12:09.235796+00:00"
 }

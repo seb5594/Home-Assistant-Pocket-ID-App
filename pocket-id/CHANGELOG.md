@@ -1,5 +1,19 @@
 # Changelog
 
+## 3.0.0-dev.20261208.3 (2026-12-08 13:12 UTC)
+
+- Upstream image: ghcr.io/pocket-id/pocket-id:next (v2.19.2-next)
+- Image digest: sha256:c28efba07d9ec37b2d4f866519d71fdd4989088ed4243341796090967778d4bf
+- Source: [7c74cb2cac33](https://github.com/pocket-id/pocket-id/commit/7c74cb2cac335016fbfc7e528bb22f6bccc1ff71)
+
+### Upstream commits
+- [2d65080](https://github.com/pocket-id/pocket-id/commit/2d65080773ab24ab2e7a6c14a4cea72ee1d023b0) feat!: rename OIDC clients to clients in the database, API and MCP tools (@stonith404)
+- [6dbe6e0](https://github.com/pocket-id/pocket-id/commit/6dbe6e0e3236fb31db26fa90b22453c48d98b2b9) feat: call OIDC clients just clients in the UI (@stonith404)
+- [f24b296](https://github.com/pocket-id/pocket-id/commit/f24b2961627d3e5a43d9877c2f1e17394656ae17) chore: upgrade the Pocket ID upgrade tool to v3.11.0 (@stonith404)
+- [7c74cb2](https://github.com/pocket-id/pocket-id/commit/7c74cb2cac335016fbfc7e528bb22f6bccc1ff71) ci: publish a next Helm chart with every next image (@stonith404)
+
+Migration and upgrade safeguards are maintained by this Home Assistant app.
+
 ## 3.0.0-dev.20261208.2 (2026-12-08 12:44 UTC)
 
 - Fix Home Assistant Ingress for Pocket ID's root-only frontend by building SvelteKit with a checked runtime ingress-base placeholder and rebasing it from `X-Ingress-Path`.

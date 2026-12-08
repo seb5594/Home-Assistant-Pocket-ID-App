@@ -1,5 +1,5 @@
 name: Pocket ID (Experimental v3)
-version: 3.0.0-dev.20261208.2
+version: 3.0.0-dev.20261208.3
 slug: pocket-id
 description: Experimental Pocket ID development build with rootless execution, complete
   upstream environment configuration, and a non-destructive Supervisor backup importer
@@ -26,7 +26,8 @@ ports:
   5594/tcp: null
   1414/udp: null
 ports_description:
-  5594/tcp: Pocket ID web UI and OIDC/OAuth2 reverse proxy (optional host port; container port 5594)
+  5594/tcp: Pocket ID web UI and OIDC/OAuth2 reverse proxy (optional host port; container
+    port 5594)
   1414/udp: Embedded Francis runtime cluster port (optional)
 map:
 - type: addon_config
