@@ -78,5 +78,5 @@ configuration:
         name: Variable value
         description: Value passed to Pocket ID.
 network:
-  1411/tcp: Pocket ID web UI and OIDC/OAuth2 endpoints (default host port 5594, container port 1411)
+  5594/tcp: Pocket ID web and ingress proxy (optional host port; not published by default)
   1414/udp: Francis cluster port (optional)

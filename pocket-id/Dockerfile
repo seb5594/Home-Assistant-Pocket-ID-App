@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 ARG BUILD_FROM=ghcr.io/seb5594/home-assistant-base:3.25
-ARG BUILD_VERSION=3.0.0-dev.20261208.1
+ARG BUILD_VERSION=3.0.0-dev.20261208.2
 ARG VITE_PLUS_IMAGE=ghcr.io/voidzero-dev/vite-plus:1.7.0@sha256:dcdbe5282b3c2087fec3f5e38272b8e04939f1ef5c565b8bfec0cbfb66f238ae
 ARG UPSTREAM_TAG=next
 ARG UPSTREAM_REF=35881c539b29259206c4bf82213c840cb8b5a79b
@@ -39,11 +39,13 @@ RUN --mount=type=cache,id=pocket-id-pnpm,target=/home/vp/.local/share/pnpm/store
     vp -C frontend install --frozen-lockfile --prefer-offline
 
 COPY --chown=vp:vp frontend-patches/patch-footer.cjs /tmp/patch-footer.cjs
+COPY --chown=vp:vp frontend-patches/patch-ingress-base.cjs /tmp/patch-ingress-base.cjs
 COPY --chown=vp:vp frontend-patches/BrandFooter.svelte /tmp/BrandFooter.svelte
 RUN node /tmp/patch-footer.cjs \
       /app/frontend/src/routes/+layout.svelte \
       /tmp/BrandFooter.svelte \
-      /app/frontend/src/lib/components/BrandFooter.svelte
+      /app/frontend/src/lib/components/BrandFooter.svelte \
+    && node /tmp/patch-ingress-base.cjs /app/frontend/vite.config.ts
 RUN --mount=type=cache,target=/app/frontend/node_modules/.vite,uid=1000,gid=1000 \
     --mount=type=cache,target=/app/frontend/.svelte-kit,uid=1000,gid=1000 \
     BUILD_OUTPUT_PATH=dist vp -C frontend run build
@@ -140,7 +142,7 @@ RUN printf '%s\n' "${UPSTREAM_VERSION}" > /app/upstream-version \
     && find /etc/s6-overlay -type f \( -name run -o -name finish -o -name up \) -exec chmod +x {} \;
 
 WORKDIR /app
-EXPOSE 1411 1414/udp
+EXPOSE 1411 5594 1414/udp
 HEALTHCHECK --interval=90s --timeout=5s --start-period=20s --retries=3 CMD ["/usr/local/bin/pocket-id-healthcheck.sh"]
 
 LABEL \

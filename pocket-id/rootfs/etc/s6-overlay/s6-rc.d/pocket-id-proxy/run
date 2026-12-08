@@ -20,10 +20,10 @@ if [[ -f /run/pocket-id/pocket-id.env ]]; then
 fi
 
 UPSTREAM_PORT="${PORT:-1411}"
-INGRESS_PORT="1412"
+INGRESS_PORT="5594"
 INJECT_ENABLED="false"
 
-bashio::log.info "Starte Ingress & Footer-Injector Proxy (:${INGRESS_PORT} -> 127.0.0.1:${UPSTREAM_PORT}, Branding=${INJECT_ENABLED})..."
+bashio::log.info "Starte Ingress- und Web-Proxy (:${INGRESS_PORT} -> 127.0.0.1:${UPSTREAM_PORT}, Branding=${INJECT_ENABLED})..."
 
 exec python3 /usr/local/bin/footer_injector_proxy.py \
     --listen-host "0.0.0.0" \

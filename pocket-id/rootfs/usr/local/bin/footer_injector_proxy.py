@@ -17,8 +17,103 @@ Funktioniert sowohl bei SSR-HTML als auch bei clientseitigem SvelteKit-Routing
 import argparse
 import gzip
 import http.client
+import json
 import re
+import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlsplit
+
+INGRESS_BASE_PLACEHOLDER = "/__HA_INGRESS_PATH__"
+INGRESS_PREFIX_RE = re.compile(r"^/api/hassio_ingress/[A-Za-z0-9_-]+/?$")
+URL_ATTRIBUTE_RE = re.compile(
+    r"(?P<attribute>\b(?:href|src|action|formaction|poster|data-src)\s*=\s*)"
+    r"(?P<quote>[\"'])(?P<url>/[^\"']*)(?P=quote)",
+    re.IGNORECASE,
+)
+CSS_ROOT_URL_RE = re.compile(r"url\(\s*(?P<quote>[\"']?)(?P<url>/(?!/)[^\"')]+)(?P=quote)\s*\)", re.IGNORECASE)
+
+INGRESS_COMPAT_SCRIPT = r"""(() => {
+  const prefix = __PREFIX_JSON__;
+  if (!prefix) return;
+
+  function withPrefix(value) {
+    if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//')) return value;
+    if (value === prefix || value.startsWith(prefix + '/')) return value;
+    return prefix + value;
+  }
+
+  function withPrefixUrl(value) {
+    const raw = value instanceof URL ? value.href : value;
+    if (typeof raw !== 'string') return value;
+    try {
+      const url = new URL(raw, window.location.href);
+      if (url.origin !== window.location.origin) return value;
+      const pathname = withPrefix(url.pathname);
+      if (pathname === url.pathname) return value;
+      url.pathname = pathname;
+      if (value instanceof URL) return url;
+      return /^[a-z][a-z0-9+.-]*:/i.test(raw) ? url.href : url.pathname + url.search + url.hash;
+    } catch (_) {
+      return value;
+    }
+  }
+
+  const originalFetch = window.fetch.bind(window);
+  window.fetch = (input, init) => {
+    if (input instanceof Request) {
+      return originalFetch(new Request(withPrefixUrl(input.url), input), init);
+    }
+    return originalFetch(withPrefixUrl(input), init);
+  };
+
+  const originalXhrOpen = XMLHttpRequest.prototype.open;
+  XMLHttpRequest.prototype.open = function(method, url, ...rest) {
+    return originalXhrOpen.call(this, method, withPrefixUrl(url), ...rest);
+  };
+
+  for (const method of ['pushState', 'replaceState']) {
+    const original = history[method].bind(history);
+    history[method] = (state, title, url) => original(state, title, url == null ? url : withPrefixUrl(url));
+  }
+
+  const originalWindowOpen = window.open.bind(window);
+  window.open = (url, ...rest) => originalWindowOpen(withPrefixUrl(url), ...rest);
+
+  function patchElement(element) {
+    if (!(element instanceof Element)) return;
+    for (const name of ['href', 'src', 'action', 'formaction', 'poster', 'data-src']) {
+      const value = element.getAttribute(name);
+      if (value) {
+        const next = withPrefix(value);
+        if (next !== value) element.setAttribute(name, next);
+      }
+    }
+  }
+
+  function patchTree(node) {
+    patchElement(node);
+    if (node && node.querySelectorAll) node.querySelectorAll('[href], [src], [action], [formaction], [poster], [data-src]').forEach(patchElement);
+  }
+
+  patchTree(document.documentElement);
+  new MutationObserver((records) => {
+    for (const record of records) {
+      if (record.type === 'attributes') patchElement(record.target);
+      for (const node of record.addedNodes) patchTree(node);
+    }
+  }).observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ['href', 'src', 'action', 'formaction', 'poster', 'data-src'],
+    childList: true,
+    subtree: true
+  });
+
+  document.addEventListener('click', (event) => {
+    const anchor = event.target instanceof Element ? event.target.closest('a[href]') : null;
+    if (anchor) patchElement(anchor);
+  }, true);
+})();
+"""
 
 FOOTER_SNIPPET_HTML = """
 <!-- seb5594 Pocket ID Home Assistant App Footer Injection -->
@@ -165,6 +260,141 @@ def inject_footer_into_html(html_bytes: bytes, charset: str = "utf-8") -> bytes:
     return text.encode("utf-8")
 
 
+def normalize_ingress_prefix(value: str | None) -> str:
+    """Accept only Supervisor's token-scoped ingress path, without query or fragment."""
+    value = (value or "").strip()
+    if not value:
+        return ""
+    if not INGRESS_PREFIX_RE.fullmatch(value):
+        raise ValueError("Invalid X-Ingress-Path header")
+    return value.rstrip("/")
+
+
+def prefix_root_path(path: str, prefix: str) -> str:
+    """Add the ingress mount to same-origin root-relative URLs exactly once."""
+    if not prefix or not path.startswith("/") or path.startswith("//"):
+        return path
+    if path == prefix or path.startswith(prefix + "/"):
+        return path
+    return prefix + path
+
+
+def rewrite_location_header(value: str, prefix: str) -> str:
+    if not prefix:
+        return value
+    try:
+        parsed = urlsplit(value)
+    except ValueError:
+        return value
+    if parsed.scheme or parsed.netloc:
+        return value
+    path = prefix_root_path(parsed.path, prefix)
+    return parsed._replace(path=path).geturl()
+
+
+def rewrite_set_cookie(value: str, prefix: str) -> str:
+    if not prefix:
+        return value
+    return re.sub(r"(?i)(;\s*path=)/(?=;|$)", lambda match: match.group(1) + prefix + "/", value)
+
+
+def rewrite_manifest_json(text: str, prefix: str) -> str:
+    if not prefix:
+        return text
+    try:
+        manifest = json.loads(text)
+    except json.JSONDecodeError:
+        return text
+
+    def visit(value):
+        if isinstance(value, dict):
+            for key, child in value.items():
+                if key in {"id", "start_url", "scope", "src"} and isinstance(child, str):
+                    value[key] = prefix_root_path(child, prefix)
+                else:
+                    visit(child)
+        elif isinstance(value, list):
+            for child in value:
+                visit(child)
+
+    visit(manifest)
+    return json.dumps(manifest, separators=(",", ":"), ensure_ascii=False)
+
+
+def rewrite_ingress_payload(payload: bytes, content_type: str, prefix: str) -> tuple[bytes, bool]:
+    """Rebase Pocket ID's static client for the per-installation Supervisor ingress path."""
+    lowered_type = content_type.lower()
+    is_html = "text/html" in lowered_type or "application/xhtml+xml" in lowered_type
+    is_css = "text/css" in lowered_type
+    is_manifest = "manifest+json" in lowered_type
+    is_javascript = "javascript" in lowered_type or "ecmascript" in lowered_type
+    is_text = is_html or is_css or is_manifest or is_javascript or lowered_type.startswith("text/")
+    if not payload or not is_text:
+        return payload, False
+
+    text = payload.decode("utf-8", errors="replace")
+    original_text = text
+    text = text.replace(INGRESS_BASE_PLACEHOLDER, prefix)
+
+    if is_html and prefix:
+        text = URL_ATTRIBUTE_RE.sub(
+            lambda match: (
+                match.group("attribute")
+                + match.group("quote")
+                + prefix_root_path(match.group("url"), prefix)
+                + match.group("quote")
+            ),
+            text,
+        )
+        base_and_compat = (
+            f'<base href="{prefix}/">'
+            f'<script src="{prefix}/ha-ingress-compat.js"></script>'
+        )
+        if "ha-ingress-compat.js" not in text:
+            if re.search(r"<head(?:\s[^>]*)?>", text, flags=re.IGNORECASE):
+                text = re.sub(r"<head(?:\s[^>]*)?>", lambda match: match.group(0) + base_and_compat,
+                              text, count=1, flags=re.IGNORECASE)
+            else:
+                text = base_and_compat + text
+    elif is_css and prefix:
+        text = CSS_ROOT_URL_RE.sub(
+            lambda match: "url(" + match.group("quote")
+            + prefix_root_path(match.group("url"), prefix) + match.group("quote") + ")",
+            text,
+        )
+    elif is_manifest:
+        text = rewrite_manifest_json(text, prefix)
+
+    return text.encode("utf-8"), text != original_text
+
+
+def make_ingress_compat_script(prefix: str) -> bytes:
+    """Patch root-relative fetches, navigation, and generated links in Pocket ID's SPA."""
+    return INGRESS_COMPAT_SCRIPT.replace("__PREFIX_JSON__", json.dumps(prefix)).encode("utf-8")
+
+
+def allow_ingress_framing(csp: str) -> str:
+    """Allow HA's same-origin ingress iframe without broadening other frame origins."""
+    rewritten_policies = []
+    for policy in csp.split(","):
+        directives = policy.split(";")
+        found = False
+        for index, directive in enumerate(directives):
+            parts = directive.split()
+            if not parts or parts[0].lower() != "frame-ancestors":
+                continue
+            sources = [source for source in parts[1:] if source.lower() != "'none'"]
+            if not any(source.lower() == "'self'" for source in sources):
+                sources.append("'self'")
+            leading_space = directive[:len(directive) - len(directive.lstrip())]
+            directives[index] = leading_space + " ".join(["frame-ancestors", *sources])
+            found = True
+        if not found:
+            directives.append(" frame-ancestors 'self'")
+        rewritten_policies.append(";".join(directives))
+    return ",".join(rewritten_policies)
+
+
 class ProxyHandler(BaseHTTPRequestHandler):
     upstream_host = "127.0.0.1"
     upstream_port = 1411
@@ -177,6 +407,30 @@ class ProxyHandler(BaseHTTPRequestHandler):
         return
 
     def _forward(self) -> None:
+        try:
+            ingress_prefix = normalize_ingress_prefix(self.headers.get("X-Ingress-Path"))
+        except ValueError:
+            body = b"Home Assistant sent an invalid X-Ingress-Path header."
+            self.send_response(400)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            if self.command != "HEAD":
+                self.wfile.write(body)
+            return
+
+        request_path = urlsplit(self.path).path
+        if request_path == "/ha-ingress-compat.js" and self.command in {"GET", "HEAD"}:
+            body = make_ingress_compat_script(ingress_prefix)
+            self.send_response(200)
+            self.send_header("Content-Type", "application/javascript; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            if self.command != "HEAD":
+                self.wfile.write(body)
+            return
+
         content_length = int(self.headers.get("Content-Length", "0"))
         body = self.rfile.read(content_length) if content_length > 0 else None
 
@@ -185,9 +439,11 @@ class ProxyHandler(BaseHTTPRequestHandler):
             kl = k.lower()
             if kl in ("host", "connection", "keep-alive", "transfer-encoding"):
                 continue
-            # Unkomprimierte HTML-Antwort bevorzugen, wenn Footer-Injection aktiv ist
-            if kl == "accept-encoding" and self.inject_footer:
-                forward_headers[k] = "gzip, identity"
+            if kl in ("if-none-match", "if-modified-since", "range"):
+                continue
+            # The proxy rebases static content per request, so ask the upstream for identity encoding.
+            if kl == "accept-encoding":
+                forward_headers[k] = "identity"
                 continue
             forward_headers[k] = v
 
@@ -204,6 +460,7 @@ class ProxyHandler(BaseHTTPRequestHandler):
             resp_body = resp.read()
             resp_headers = resp.getheaders()
         except Exception as exc:
+            print(f"[ingress-proxy] Upstream request failed for {self.path}: {exc}", file=sys.stderr, flush=True)
             err_msg = f"Pocket ID Upstream noch nicht bereit: {exc}".encode("utf-8")
             self.send_response(502)
             self.send_header("Content-Type", "text/plain; charset=utf-8")
@@ -222,31 +479,73 @@ class ProxyHandler(BaseHTTPRequestHandler):
             elif hk.lower() == "content-encoding":
                 content_encoding = hv.lower()
 
-        is_html = "text/html" in content_type.lower()
+        is_html = "text/html" in content_type.lower() or "application/xhtml+xml" in content_type.lower()
         was_gzipped = False
+        payload_can_be_rewritten = True
+        payload_rewritten = False
 
-        if self.inject_footer and is_html and resp_body:
-            if "gzip" in content_encoding:
-                try:
-                    resp_body = gzip.decompress(resp_body)
-                    was_gzipped = True
-                except Exception:
-                    pass
-            resp_body = inject_footer_into_html(resp_body)
-            if was_gzipped:
-                resp_body = gzip.compress(resp_body)
+        if "gzip" in content_encoding:
+            try:
+                resp_body = gzip.decompress(resp_body)
+                was_gzipped = True
+            except Exception:
+                print(f"[ingress-proxy] Could not decompress upstream response for {self.path}.", file=sys.stderr, flush=True)
+                payload_can_be_rewritten = False
+        elif content_encoding and any(
+            content_type.lower().startswith(kind)
+            for kind in ("text/", "application/javascript", "application/manifest+json")
+        ):
+            print(f"[ingress-proxy] Unsupported upstream encoding {content_encoding!r} for {self.path}.",
+                  file=sys.stderr, flush=True)
+            err_msg = b"Pocket ID returned an unsupported encoding through Home Assistant Ingress."
+            self.send_response(502)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.send_header("Content-Length", str(len(err_msg)))
+            self.end_headers()
+            if self.command != "HEAD":
+                self.wfile.write(err_msg)
+            return
+
+        if resp_body and payload_can_be_rewritten:
+            resp_body, payload_rewritten = rewrite_ingress_payload(resp_body, content_type, ingress_prefix)
+            if self.inject_footer and is_html:
+                resp_body = inject_footer_into_html(resp_body)
+                payload_rewritten = True
+
+        if was_gzipped and resp_body:
+            resp_body = gzip.compress(resp_body)
 
         self.send_response(resp.status, resp.reason)
+        vary_header_sent = False
         for hk, hv in resp_headers:
             kl = hk.lower()
-            if kl in ("content-length", "transfer-encoding", "connection", "content-security-policy"):
-                # Inline-Footer-Script erlauben, indem restriktive script-src gelockert wird
-                if kl == "content-security-policy" and self.inject_footer and is_html:
-                    hv = hv.replace("script-src 'self'", "script-src 'self' 'unsafe-inline'")
-                    self.send_header(hk, hv)
+            if kl in ("content-length", "transfer-encoding", "connection"):
                 continue
+            if payload_rewritten and kl in ("etag", "content-md5", "accept-ranges", "cache-control"):
+                continue
+            if kl == "content-security-policy":
+                if ingress_prefix:
+                    hv = allow_ingress_framing(hv)
+                if self.inject_footer and is_html:
+                    hv = hv.replace("script-src 'self'", "script-src 'self' 'unsafe-inline'")
+                self.send_header(hk, hv)
+                continue
+            if kl in ("location", "content-location"):
+                hv = rewrite_location_header(hv, ingress_prefix)
+            elif kl == "link" and ingress_prefix:
+                hv = re.sub(r"<(/(?!/)[^>]+)>", lambda match: "<" + prefix_root_path(match.group(1), ingress_prefix) + ">", hv)
+            elif kl == "set-cookie" and ingress_prefix:
+                hv = rewrite_set_cookie(hv, ingress_prefix)
+            elif kl == "vary":
+                vary_header_sent = True
+                if ingress_prefix and "x-ingress-path" not in hv.lower():
+                    hv += ", X-Ingress-Path"
             self.send_header(hk, hv)
 
+        if ingress_prefix and not vary_header_sent:
+            self.send_header("Vary", "X-Ingress-Path")
+        if payload_rewritten:
+            self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(resp_body)))
         self.end_headers()
         if resp_body and self.command != "HEAD":
@@ -262,7 +561,7 @@ class ProxyHandler(BaseHTTPRequestHandler):
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Pocket ID Ingress & Footer Injector Proxy")
+    parser = argparse.ArgumentParser(description="Pocket ID Home Assistant ingress and web proxy")
     parser.add_argument("--listen-host", default="0.0.0.0")
     parser.add_argument("--listen-port", type=int, default=1412)
     parser.add_argument("--upstream-host", default="127.0.0.1")

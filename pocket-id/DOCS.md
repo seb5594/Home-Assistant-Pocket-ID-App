@@ -22,7 +22,9 @@ The Supervisor app configuration mount is available inside the container at `/co
 
 The default database setting points to a directory, not a database filename. Pocket ID creates `pocket-id.db` and `francis.db` inside it. Cache files default to `/run/pocket-id/cache` and are disposable.
 
-Direct HTTP is published on host port 5594 and mapped to Pocket ID's container listener on port 1411. Home Assistant's Open Web UI link follows the configured host mapping. Supervisor ingress uses the internal proxy on port 1412. If you change `PORT` through custom environment variables, the ingress proxy follows it; update the app port mapping if you change the listener from 1411.
+Home Assistant ingress and optional direct HTTP access use the proxy on container port 5594. No host port is published by default. If direct host access is needed, map container port `5594/tcp` to a free host port in the app network settings. The proxy forwards to Pocket ID's private listener on container port 1411. The optional Francis cluster listener uses `1414/udp`; it is also unpublished by default and can independently use host port 5594/UDP if needed.
+
+Pocket ID's frontend does not natively support a dynamic subpath. The build therefore sets a checked SvelteKit ingress-base placeholder, and the proxy replaces it with the current `X-Ingress-Path` supplied by Home Assistant. The proxy also rebases root-relative API calls, navigation, redirects, cookies, static HTML, CSS, and the web manifest. For ingress responses only, the proxy adds `'self'` to Pocket ID's frame-ancestors policy so Home Assistant can display the app in its same-origin panel; direct responses retain Pocket ID's original framing policy. Direct access through the optional 5594/TCP mapping uses the same proxy with an empty base path.
 
 The optional Francis cluster listener uses UDP port 1414. TLS certificate and key files are copied into a private runtime directory before the app drops privileges. Use container paths that exist, such as a path under `/ssl`.
 

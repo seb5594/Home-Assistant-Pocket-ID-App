@@ -3,6 +3,7 @@
 import datetime as dt
 from contextlib import closing
 import importlib.util
+import http.client
 import io
 import json
 import os
@@ -10,6 +11,8 @@ import shlex
 import sqlite3
 import subprocess
 import tarfile
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
@@ -35,6 +38,7 @@ migration = load_module("pocket_id_migrate", SCRIPTS / "pocket-id-migrate.py")
 snapshot = load_module("pocket_id_snapshot", SCRIPTS / "pocket-id-snapshot.py")
 restore = load_module("pocket_id_restore", SCRIPTS / "pocket-id-restore.py")
 options_migration = load_module("pocket_id_options", SCRIPTS / "pocket-id-options.py")
+proxy = load_module("pocket_id_ingress_proxy", SCRIPTS / "footer_injector_proxy.py")
 
 
 def make_db(path: Path, username: str = "sebastian") -> bytes:
@@ -89,7 +93,7 @@ def test_manifest_options_translations_arches_and_official_pngs():
     build = yaml.safe_load((APP / "build.yaml").read_text(encoding="utf-8"))
     expected = {"amd64", "aarch64", "armv7", "armhf", "i386"}
     assert config["stage"] == "experimental"
-    assert config["version"] == "3.0.0-dev.20261208.1"
+    assert config["version"] == "3.0.0-dev.20261208.2"
     assert config["image"] == "ghcr.io/seb5594/hass-pocket-id-app"
     assert not config.get("hassio_api", False)
     assert set(config["options"]) == {
@@ -102,9 +106,10 @@ def test_manifest_options_translations_arches_and_official_pngs():
     }
     assert config["options"]["migration"]["import_backup"] is True
     assert config["schema"]["migration"]["import_backup"] == "bool"
-    assert config["ports"]["1411/tcp"] == 5594
-    assert config["ingress_port"] == 1412
-    assert config["webui"] == "[PROTO:http]://[HOST]:[PORT:1411]"
+    assert config["ports"]["5594/tcp"] is None
+    assert config["ports"]["1414/udp"] is None
+    assert config["ingress_port"] == 5594
+    assert "webui" not in config
     assert set(config["arch"]) == expected
     assert set(build["build_from"]) == expected
     assert set(config["options"]) == set(config["schema"])
@@ -125,7 +130,11 @@ def test_manifest_options_translations_arches_and_official_pngs():
         assert data.startswith(b"\x89PNG\r\n\x1a\n")
         assert data[16:24] == (512).to_bytes(4, "big") * 2
     dockerfile = (APP / "Dockerfile").read_text(encoding="utf-8")
+    proxy_service = (APP / "rootfs" / "etc" / "s6-overlay" / "s6-rc.d" / "pocket-id-proxy" / "run").read_text(encoding="utf-8")
     assert "ghcr.io/seb5594/home-assistant-base:3.25" in dockerfile
+    assert "EXPOSE 1411 5594 1414/udp" in dockerfile
+    assert 'INGRESS_PORT="5594"' in proxy_service
+    assert "--upstream-port \"${UPSTREAM_PORT}\"" in proxy_service
     assert "TARGETARCH" in dockerfile and "TARGETVARIANT" in dockerfile
     assert "UPSTREAM_IMAGE_DIGEST" in dockerfile
     assert "func upgradeLegacyDatabase" in dockerfile
@@ -424,7 +433,7 @@ def test_v2_options_merge_into_supervisor_without_overwriting_custom_v3_values(t
         calls.append((method, endpoint, payload))
         if endpoint == "/addons/self/info":
             return {"result": "ok", "data": {"options": {
-                "app_url": "http://localhost:1411", "trust_proxy": False,
+                "app_url": "http://localhost:5594", "trust_proxy": False,
                 "log": {"level": "info"}, "maxmind": {"license_key": ""}, "custom_env_vars": [
                     {"name": "SITE_COLOR", "value": "blue"}
                 ],
@@ -498,7 +507,7 @@ def test_v2_settings_can_retry_after_supervisor_api_failure(tmp_path: Path):
         if method == "POST":
             raise migration.MigrationError("temporary Supervisor failure")
         return {"result": "ok", "data": {"options": {
-            "app_url": "http://localhost:1411", "trust_proxy": False,
+            "app_url": "http://localhost:5594", "trust_proxy": False,
             "log": {"level": "info"}, "maxmind": {"license_key": ""},
         }}}
 
@@ -513,7 +522,7 @@ def test_v2_settings_can_retry_after_supervisor_api_failure(tmp_path: Path):
     def succeeding_api(method, endpoint, payload=None):
         if endpoint == "/addons/self/info":
             return {"result": "ok", "data": {"options": {
-                "app_url": "http://localhost:1411", "trust_proxy": False,
+                "app_url": "http://localhost:5594", "trust_proxy": False,
                 "log": {"level": "info"}, "maxmind": {"license_key": ""},
             }}}
         if method == "POST":
@@ -741,6 +750,130 @@ def test_footer_patch_is_idempotent_and_fails_closed_when_upstream_layout_change
     failed = subprocess.run(["node", str(patcher), str(layout), str(footer), str(component)],
                             check=False, capture_output=True, text=True)
     assert failed.returncode != 0
+
+
+def test_ingress_frontend_base_patch_is_idempotent_and_fails_closed(tmp_path: Path):
+    patcher = APP / "frontend-patches" / "patch-ingress-base.cjs"
+    config = tmp_path / "vite.config.ts"
+    config.write_text("plugins: [\n\tsveltekit({\n\t\tadapter: adapter(),\n\t})\n]\n", encoding="utf-8")
+    subprocess.run(["node", str(patcher), str(config)], check=True)
+    subprocess.run(["node", str(patcher), str(config)], check=True)
+    patched = config.read_text(encoding="utf-8")
+    assert patched.count("paths: { base: '/__HA_INGRESS_PATH__' },") == 1
+    assert "\n\t\tpaths: { base:" in patched
+    config.write_text("plugins: [sveltekit()]\n", encoding="utf-8")
+    failed = subprocess.run(["node", str(patcher), str(config)], check=False,
+                            capture_output=True, text=True)
+    assert failed.returncode != 0
+
+
+def test_ingress_rewrite_helpers_validate_prefix_and_rebase_static_urls():
+    prefix = "/api/hassio_ingress/test-token_123"
+    assert proxy.normalize_ingress_prefix(prefix + "/") == prefix
+    with pytest.raises(ValueError, match="Invalid X-Ingress-Path"):
+        proxy.normalize_ingress_prefix("//evil.example/path")
+    assert proxy.prefix_root_path("/settings", prefix) == prefix + "/settings"
+    assert proxy.prefix_root_path(prefix + "/settings", prefix) == prefix + "/settings"
+    assert proxy.prefix_root_path("//other.example/path", prefix) == "//other.example/path"
+    assert proxy.rewrite_location_header("/login?from=home", prefix) == prefix + "/login?from=home"
+    assert proxy.rewrite_location_header("https://id.example/login", prefix) == "https://id.example/login"
+    assert proxy.rewrite_set_cookie("sid=value; Path=/; HttpOnly", prefix) == f"sid=value; Path={prefix}/; HttpOnly"
+    assert proxy.allow_ingress_framing("default-src 'self'; frame-ancestors 'none';") == \
+        "default-src 'self'; frame-ancestors 'self';"
+    assert proxy.allow_ingress_framing(
+        "frame-ancestors https://dashboard.example.com;"
+    ) == "frame-ancestors https://dashboard.example.com 'self';"
+    assert proxy.allow_ingress_framing(
+        "frame-ancestors https://dashboard.example.com 'self';"
+    ) == "frame-ancestors https://dashboard.example.com 'self';"
+
+    html = b'<html><head></head><body><link rel="icon" href="/api/favicon"><script src="/__HA_INGRESS_PATH__/_app/main.js"></script></body></html>'
+    rewritten, changed = proxy.rewrite_ingress_payload(html, "text/html; charset=utf-8", prefix)
+    output = rewritten.decode()
+    assert changed
+    assert f'<base href="{prefix}/">' in output
+    assert f'<script src="{prefix}/ha-ingress-compat.js"></script>' in output
+    assert f'href="{prefix}/api/favicon"' in output
+    assert f'src="{prefix}/_app/main.js"' in output
+
+    css, changed = proxy.rewrite_ingress_payload(b".logo{background:url('/img/logo.svg')}", "text/css", prefix)
+    assert changed and css.decode() == f".logo{{background:url('{prefix}/img/logo.svg')}}"
+    manifest, changed = proxy.rewrite_ingress_payload(
+        b'{"start_url":"/","scope":"/","icons":[{"src":"/img/icon.png"}]}',
+        "application/manifest+json", prefix,
+    )
+    assert changed and json.loads(manifest) == {
+        "start_url": prefix + "/", "scope": prefix + "/", "icons": [{"src": prefix + "/img/icon.png"}]
+    }
+    direct, changed = proxy.rewrite_ingress_payload(html, "text/html", "")
+    assert changed and b"/__HA_INGRESS_PATH__" not in direct and b"ha-ingress-compat.js" not in direct
+
+
+def test_ingress_proxy_serves_rebased_page_compat_script_redirects_and_scoped_cookies(monkeypatch):
+    class UpstreamHandler(BaseHTTPRequestHandler):
+        def log_message(self, format, *args):
+            return
+
+        def do_GET(self):
+            if self.path == "/redirect":
+                self.send_response(302)
+                self.send_header("Location", "/login")
+                self.send_header("Set-Cookie", "sid=value; Path=/; HttpOnly")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            body = b'<html><head></head><body><script src="/__HA_INGRESS_PATH__/_app/app.js"></script></body></html>'
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none';")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    upstream = ThreadingHTTPServer(("127.0.0.1", 0), UpstreamHandler)
+    ingress = ThreadingHTTPServer(("127.0.0.1", 0), proxy.ProxyHandler)
+    monkeypatch.setattr(proxy.ProxyHandler, "upstream_port", upstream.server_port)
+    monkeypatch.setattr(proxy.ProxyHandler, "inject_footer", False)
+    threads = [threading.Thread(target=server.serve_forever, daemon=True) for server in (upstream, ingress)]
+    for thread in threads:
+        thread.start()
+
+    def request(path, headers=None):
+        connection = http.client.HTTPConnection("127.0.0.1", ingress.server_port, timeout=5)
+        connection.request("GET", path, headers=headers or {})
+        response = connection.getresponse()
+        result = response.status, response.getheaders(), response.read()
+        connection.close()
+        return result
+
+    try:
+        prefix = "/api/hassio_ingress/test-token"
+        status, headers, body = request("/", {"X-Ingress-Path": prefix})
+        output = body.decode()
+        response_headers = {name.lower(): value for name, value in headers}
+        assert status == 200 and f'<base href="{prefix}/">' in output
+        assert f'src="{prefix}/_app/app.js"' in output
+        assert response_headers["vary"] == "X-Ingress-Path"
+        assert response_headers["cache-control"] == "no-store"
+        assert "frame-ancestors 'self'" in response_headers["content-security-policy"]
+
+        status, headers, _ = request("/")
+        response_headers = {name.lower(): value for name, value in headers}
+        assert status == 200 and "frame-ancestors 'none'" in response_headers["content-security-policy"]
+
+        status, _, body = request("/ha-ingress-compat.js", {"X-Ingress-Path": prefix})
+        assert status == 200 and f'const prefix = "{prefix}";' in body.decode()
+
+        status, headers, _ = request("/redirect", {"X-Ingress-Path": prefix})
+        response_headers = {name.lower(): value for name, value in headers}
+        assert status == 302 and response_headers["location"] == prefix + "/login"
+        assert response_headers["set-cookie"] == f"sid=value; Path={prefix}/; HttpOnly"
+    finally:
+        for server in (ingress, upstream):
+            server.shutdown()
+            server.server_close()
+        for thread in threads:
+            thread.join(timeout=5)
 
 
 def test_rootless_bootstrap_and_service_order_are_explicit_and_fail_safe():

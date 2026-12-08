@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.0.0-dev.20261208.2 (2026-12-08 12:44 UTC)
+
+- Fix Home Assistant Ingress for Pocket ID's root-only frontend by building SvelteKit with a checked runtime ingress-base placeholder and rebasing it from `X-Ingress-Path`.
+- Rebase root-relative API calls, navigation, static HTML/CSS/manifest URLs, redirects, and cookies through the ingress proxy.
+- Permit Home Assistant's same-origin iframe in ingress responses while keeping Pocket ID's original frame policy on direct requests.
+- Run the ingress and optional direct web proxy on container port 5594; host port mappings for 5594/TCP and 1414/UDP are unset by default.
+
 ## 3.0.0-dev.20261208.1 (2026-12-07 23:34 UTC)
 
 - Fix rootless startup after in-place updates: give the runtime user access to `/run/pocket-id`, staged secret files, and the cache directory.

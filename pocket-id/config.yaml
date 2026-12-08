@@ -1,5 +1,5 @@
 name: Pocket ID (Experimental v3)
-version: 3.0.0-dev.20261208.1
+version: 3.0.0-dev.20261208.2
 slug: pocket-id
 description: Experimental Pocket ID development build with rootless execution, complete
   upstream environment configuration, and a non-destructive Supervisor backup importer
@@ -17,18 +17,16 @@ startup: services
 boot: auto
 init: false
 ingress: true
-ingress_port: 1412
+ingress_port: 5594
 ingress_entry: /
 panel_icon: mdi:key-chain-variant
 panel_title: Pocket ID
-webui: '[PROTO:http]://[HOST]:[PORT:1411]'
-watchdog: http://[HOST]:[PORT:1411]/healthz
+watchdog: http://[HOST]:[PORT:5594]/healthz
 ports:
-  1411/tcp: 5594
+  5594/tcp: null
   1414/udp: null
 ports_description:
-  1411/tcp: Pocket ID web UI and OIDC/OAuth2 endpoints (host port 5594, container
-    port 1411)
+  5594/tcp: Pocket ID web UI and OIDC/OAuth2 reverse proxy (optional host port; container port 5594)
   1414/udp: Embedded Francis runtime cluster port (optional)
 map:
 - type: addon_config
@@ -44,7 +42,7 @@ options:
     json_format: false
     database_query_parameters: false
     accept_sqlite_warning: false
-  app_url: http://localhost:1411
+  app_url: http://localhost:5594
   trust_proxy: false
   maxmind:
     license_key: ''

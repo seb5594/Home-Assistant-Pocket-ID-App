@@ -11,6 +11,8 @@ if [ -r "$ENV_FILE" ]; then
 fi
 
 if [ -n "${UNIX_SOCKET:-}" ]; then
-    exec curl --fail --silent --show-error --max-time 4 --unix-socket "$UNIX_SOCKET" http://localhost/healthz >/dev/null
+    curl --fail --silent --show-error --max-time 4 --unix-socket "$UNIX_SOCKET" http://localhost/healthz >/dev/null
+else
+    curl --fail --silent --show-error --max-time 4 "http://127.0.0.1:${PORT:-1411}/healthz" >/dev/null
 fi
-exec curl --fail --silent --show-error --max-time 4 "http://127.0.0.1:${PORT:-1411}/healthz" >/dev/null
+exec curl --fail --silent --show-error --max-time 4 http://127.0.0.1:5594/healthz >/dev/null

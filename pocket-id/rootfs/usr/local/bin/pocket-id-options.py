@@ -20,7 +20,7 @@ DEFAULT_OPTIONS = {
         "database_query_parameters": False,
         "accept_sqlite_warning": False,
     },
-    "app_url": "http://localhost:1411",
+    "app_url": "http://localhost:5594",
     "trust_proxy": False,
     "maxmind": {
         "license_key": "",

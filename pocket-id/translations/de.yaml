@@ -78,5 +78,5 @@ configuration:
         name: Variablenwert
         description: Wert, der an Pocket ID übergeben wird.
 network:
-  1411/tcp: Pocket-ID-Weboberfläche und OIDC/OAuth2-Endpunkte (Standard außen 5594, im Container 1411)
+  5594/tcp: Pocket-ID-Web- und Ingress-Proxy (optional, standardmäßig nicht veröffentlicht)
   1414/udp: Francis-Cluster-Port (optional)

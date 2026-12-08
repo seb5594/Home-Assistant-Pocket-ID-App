@@ -42,7 +42,7 @@ LEGACY_KEY_NAMES = {"encryption_key", ".encryption_key"}
 DATABASES = {"pocket-id.db", "francis.db"}
 VERSION_RE = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)(?:[-+]([0-9A-Za-z.-]+))?$")
 CURRENT_OPTION_DEFAULTS = {
-    "app_url": "http://localhost:1411",
+    "app_url": "http://localhost:5594",
     "trust_proxy": False,
     "log.level": "info",
     "maxmind.license_key": "",
