@@ -233,7 +233,16 @@ def prepare_update(config_path: Path, build_path: Path, changelog_path: Path, st
     if not needs_build:
         return {"changed": "false", "needs_build": "false", "new_version": current_version}
     if same_source and not force:
-        # A previous build failed after source state was committed. Retry that exact version.
+        # A previous build failed after source state was committed. Repair the build
+        # metadata if necessary, then retry that exact version without version drift.
+        dockerfile = config_path.parent / "Dockerfile"
+        dockerfile_text = dockerfile.read_text(encoding="utf-8")
+        build_version = re.search(r"(?m)^ARG BUILD_VERSION=(\S+)$", dockerfile_text)
+        if not build_version:
+            raise RuntimeError("Dockerfile must declare ARG BUILD_VERSION")
+        if build_version.group(1) != current_version:
+            replace_docker_arg(dockerfile, "BUILD_VERSION", current_version)
+            return {"changed": "true", "needs_build": "true", "new_version": current_version}
         return {"changed": "false", "needs_build": "true", "new_version": current_version}
 
     if current_release:
@@ -257,6 +266,7 @@ def prepare_update(config_path: Path, build_path: Path, changelog_path: Path, st
                  "UPSTREAM_IMAGE_DIGEST": image_info["digest"]})
     build_path.write_text(yaml.safe_dump(build, sort_keys=False, allow_unicode=True), encoding="utf-8")
     dockerfile = config_path.parent / "Dockerfile"
+    replace_docker_arg(dockerfile, "BUILD_VERSION", new_version)
     for name in ("UPSTREAM_TAG", "UPSTREAM_REF", "UPSTREAM_VERSION", "UPSTREAM_IMAGE_DIGEST"):
         replace_docker_arg(dockerfile, name, str(args[name]))
     prepend_changelog(changelog_path, entry)

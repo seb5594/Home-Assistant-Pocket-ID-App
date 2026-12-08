@@ -93,7 +93,7 @@ def test_manifest_options_translations_arches_and_official_pngs():
     build = yaml.safe_load((APP / "build.yaml").read_text(encoding="utf-8"))
     expected = {"amd64", "aarch64", "armv7", "armhf", "i386"}
     assert config["stage"] == "experimental"
-    assert config["version"] == "3.0.0-dev.20261208.2"
+    assert config["version"] == "3.0.0-dev.20261208.3"
     assert config["image"] == "ghcr.io/seb5594/hass-pocket-id-app"
     assert not config.get("hassio_api", False)
     assert set(config["options"]) == {
@@ -131,6 +131,7 @@ def test_manifest_options_translations_arches_and_official_pngs():
         assert data[16:24] == (512).to_bytes(4, "big") * 2
     dockerfile = (APP / "Dockerfile").read_text(encoding="utf-8")
     proxy_service = (APP / "rootfs" / "etc" / "s6-overlay" / "s6-rc.d" / "pocket-id-proxy" / "run").read_text(encoding="utf-8")
+    assert f"ARG BUILD_VERSION={config['version']}" in dockerfile
     assert "ghcr.io/seb5594/home-assistant-base:3.25" in dockerfile
     assert "EXPOSE 1411 5594 1414/udp" in dockerfile
     assert 'INGRESS_PORT="5594"' in proxy_service
@@ -145,16 +146,22 @@ def test_manifest_options_translations_arches_and_official_pngs():
 
 
 def test_managed_ci_and_daily_watcher_are_wired_to_hass_workflows():
-    ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
-    watcher_workflow = (ROOT / ".github" / "workflows" / "watch-upstream.yaml").read_text(encoding="utf-8")
-    assert "./.engine/.actions/project" in ci
-    assert "schedule:" in watcher_workflow and "cron:" in watcher_workflow
-    assert "ghcr.io/pocket-id/pocket-id:v3" in watcher_workflow
-    assert "event-name: push" in watcher_workflow
-    assert "ref: refs/heads/${{ github.event.repository.default_branch }}" in watcher_workflow
-    assert 'git push origin "HEAD:${DEFAULT_BRANCH}"' in watcher_workflow
-    assert "release-target-sha:" in watcher_workflow
-    assert "[skip ci]" in watcher_workflow
+    ci = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))
+    watcher_workflow = yaml.safe_load((ROOT / ".github" / "workflows" / "watch-upstream.yaml").read_text(encoding="utf-8"))
+    ci_engine = next(step for step in ci["jobs"]["pipeline"]["steps"]
+                     if step.get("with", {}).get("repository") == "seb5594/hass-workflows")
+    watcher_engine = next(step for step in watcher_workflow["jobs"]["check-and-build"]["steps"]
+                          if step.get("with", {}).get("repository") == "seb5594/hass-workflows")
+    assert ci_engine["with"]["ref"] == watcher_engine["with"]["ref"] == "main"
+    assert "./.engine/.actions/project" in str(ci)
+    watcher_text = (ROOT / ".github" / "workflows" / "watch-upstream.yaml").read_text(encoding="utf-8")
+    assert "schedule:" in watcher_text and "cron:" in watcher_text
+    assert "ghcr.io/pocket-id/pocket-id:v3" in watcher_text
+    assert "event-name: push" in watcher_text
+    assert "ref: refs/heads/${{ github.event.repository.default_branch }}" in watcher_text
+    assert 'git push origin "HEAD:${DEFAULT_BRANCH}"' in watcher_text
+    assert "release-target-sha:" in watcher_text
+    assert "[skip ci]" in watcher_text
     project = json.loads((ROOT / "project.json").read_text(encoding="utf-8"))
     assert project["experimental_branch"] == "dev"
 
@@ -950,14 +957,14 @@ def test_upstream_update_pins_image_and_retries_failed_release_without_version_d
     build_path = config_path.parent / "build.yaml"
     build_path.write_text("build_from:\n  amd64: example/base:3.24\nargs:\n  UPSTREAM_TAG: next\n", encoding="utf-8")
     dockerfile = config_path.parent / "Dockerfile"
-    dockerfile.write_text("ARG UPSTREAM_TAG=next\nARG UPSTREAM_REF=main\nARG UPSTREAM_VERSION=unknown\nARG UPSTREAM_IMAGE_DIGEST=unknown\n", encoding="utf-8")
+    dockerfile.write_text("ARG BUILD_VERSION=3.0.0-dev.20261206\nARG UPSTREAM_TAG=next\nARG UPSTREAM_REF=main\nARG UPSTREAM_VERSION=unknown\nARG UPSTREAM_IMAGE_DIGEST=unknown\n", encoding="utf-8")
     changelog_path = config_path.parent / "CHANGELOG.md"
     changelog_path.write_text("# Changelog\n", encoding="utf-8")
     state_path = tmp_path / ".github" / "upstream_state.json"
     sha, digest = "a" * 40, "sha256:" + "b" * 64
     info = {"image": "ghcr.io/pocket-id/pocket-id:next", "digest": digest,
             "version": "v2.19.2-next", "revision": sha, "major": "2"}
-    releases = iter([False, False, True])
+    releases = iter([False, False, False, True])
     monkeypatch.setattr(watcher, "release_exists", lambda *args: next(releases))
     monkeypatch.setattr(watcher, "upstream_commits", lambda *args: [{
         "sha": sha, "commit": {"message": "fix: upstream change", "author": {"name": "Dev"}},
@@ -969,8 +976,15 @@ def test_upstream_update_pins_image_and_retries_failed_release_without_version_d
     assert first == {"changed": "true", "needs_build": "true", "new_version": "3.0.0-dev.20261207"}
     assert yaml.safe_load(config_path.read_text())["version"] == first["new_version"]
     assert yaml.safe_load(build_path.read_text())["args"]["UPSTREAM_REF"] == sha
+    assert f"ARG BUILD_VERSION={first['new_version']}" in dockerfile.read_text()
     assert f"ARG UPSTREAM_REF={sha}" in dockerfile.read_text()
     assert "fix: upstream change" in changelog_path.read_text()
+    dockerfile.write_text(dockerfile.read_text().replace(
+        f"ARG BUILD_VERSION={first['new_version']}", "ARG BUILD_VERSION=3.0.0-dev.20261206"), encoding="utf-8")
+    retry = watcher.prepare_update(config_path, build_path, changelog_path, state_path, info,
+                                   "pocket-id/pocket-id", "seb5594/Home-Assistant-Pocket-ID-App")
+    assert retry == {"changed": "true", "needs_build": "true", "new_version": first["new_version"]}
+    assert f"ARG BUILD_VERSION={first['new_version']}" in dockerfile.read_text()
     retry = watcher.prepare_update(config_path, build_path, changelog_path, state_path, info,
                                    "pocket-id/pocket-id", "seb5594/Home-Assistant-Pocket-ID-App")
     assert retry == {"changed": "false", "needs_build": "true", "new_version": first["new_version"]}
