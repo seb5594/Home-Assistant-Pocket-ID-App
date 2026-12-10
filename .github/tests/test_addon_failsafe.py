@@ -67,7 +67,7 @@ def make_v310_handover_database(data_dir: Path) -> Path:
             CREATE UNIQUE INDEX idx_oidc_claim_mapping_policies_default
                 ON oidc_claim_mapping_policies (is_default) WHERE is_default;
             CREATE TABLE oidc_clients (
-                id TEXT NOT NULL PRIMARY KEY, notes TEXT,
+                id TEXT NOT NULL PRIMARY KEY, created_at DATETIME NOT NULL, name TEXT, notes TEXT,
                 claim_mapping_policy_id TEXT REFERENCES oidc_claim_mapping_policies(id) ON DELETE SET NULL
             );
             CREATE TABLE oidc_clients_allowed_user_groups (
@@ -85,10 +85,17 @@ def make_v310_handover_database(data_dir: Path) -> Path:
             );
             CREATE TABLE oidc_custom_scopes (id TEXT NOT NULL PRIMARY KEY, oidc_client_id TEXT NOT NULL);
             CREATE TABLE scim_service_providers (id TEXT NOT NULL PRIMARY KEY, oidc_client_id TEXT NOT NULL);
+            CREATE TABLE apis (
+                id TEXT NOT NULL PRIMARY KEY, created_at DATETIME NOT NULL, updated_at DATETIME,
+                name TEXT NOT NULL, audience TEXT NOT NULL UNIQUE,
+                allow_cimd_clients BOOLEAN NOT NULL DEFAULT FALSE
+            );
             INSERT INTO oidc_claim_mapping_policies (id, name, is_default, claim_mappings)
                 VALUES ('policy-1', 'Keep me', 1, X'7B7D');
-            INSERT INTO oidc_clients (id, notes, claim_mapping_policy_id)
-                VALUES ('client-1', 'Existing client', 'policy-1');
+            INSERT INTO oidc_clients (id, created_at, name, notes, claim_mapping_policy_id)
+                VALUES ('client-1', '2026-12-10', 'Example', 'Existing client', 'policy-1');
+            INSERT INTO apis (id, created_at, name, audience)
+                VALUES ('api-1', '2026-12-10', 'Existing API', 'https://api.example.test');
             INSERT INTO oidc_clients_allowed_user_groups VALUES ('client-1', 'group-1');
             INSERT INTO oidc_clients_allowed_apis VALUES ('client-1', 'api-1');
             INSERT INTO oidc_clients_allowed_api_permissions VALUES ('client-1', 'permission-1');
@@ -103,8 +110,13 @@ def make_v310_handover_database(data_dir: Path) -> Path:
     return database_path
 
 
-def make_missing_api_signing_alg_database(data_dir: Path, version: int = 20261114130000) -> Path:
-    """Model an imported v2 database where Goose marks the additive API migration applied."""
+def make_missing_signing_alg_database(
+    data_dir: Path,
+    version: int = 20261114130000,
+    client_signing_alg: bool = False,
+    api_signing_alg: bool = False,
+) -> Path:
+    """Model imported v2 data with independently repairable signing migrations."""
     data_dir.mkdir(parents=True, exist_ok=True)
     database_path = data_dir / "pocket-id.db"
     with closing(sqlite3.connect(database_path)) as db:
@@ -119,6 +131,11 @@ def make_missing_api_signing_alg_database(data_dir: Path, version: int = 2026111
                 id TEXT NOT NULL PRIMARY KEY,
                 name TEXT NOT NULL
             );
+            CREATE TABLE clients (
+                id TEXT NOT NULL PRIMARY KEY,
+                created_at DATETIME NOT NULL,
+                name TEXT
+            );
             CREATE TABLE apis (
                 id TEXT NOT NULL PRIMARY KEY,
                 created_at DATETIME NOT NULL,
@@ -129,12 +146,32 @@ def make_missing_api_signing_alg_database(data_dir: Path, version: int = 2026111
             );
             INSERT INTO apis (id, created_at, name, audience)
                 VALUES ('api-1', '2026-12-10', 'Existing API', 'https://api.example.test');
+            INSERT INTO clients (id, created_at, name)
+                VALUES ('client-1', '2026-12-10', 'Existing client');
         """)
+        if client_signing_alg:
+            db.execute("ALTER TABLE clients ADD COLUMN token_signing_alg TEXT NOT NULL DEFAULT ''")
+        if api_signing_alg:
+            db.execute("ALTER TABLE apis ADD COLUMN access_token_signing_alg TEXT NOT NULL DEFAULT ''")
         db.commit()
     (data_dir / ".migration-source.json").write_text(
         json.dumps({"source_server_version": "v2.19.3"}), encoding="utf-8"
     )
     return database_path
+
+
+def patch_signing_migration_files(monkeypatch) -> None:
+    migrations = APP / "rootfs" / "usr" / "local" / "share" / "pocket-id" / "migrations"
+    monkeypatch.setattr(
+        schema_repair,
+        "CLIENT_SIGNING_ALG_MIGRATION_FILE",
+        migrations / "20261114125997_client_token_signing_alg.sqlite.sql",
+    )
+    monkeypatch.setattr(
+        schema_repair,
+        "API_SIGNING_ALG_MIGRATION_FILE",
+        migrations / "20261114125999_api_access_token_signing_alg.sqlite.sql",
+    )
 
 
 def tar_add_bytes(archive: tarfile.TarFile, name: str, payload: bytes, kind=tarfile.REGTYPE):
@@ -179,7 +216,7 @@ def test_manifest_options_translations_arches_and_official_pngs():
     config = yaml.safe_load((APP / "config.yaml").read_text(encoding="utf-8"))
     expected = {"amd64", "aarch64", "armv7", "armhf", "i386"}
     assert config["stage"] == "experimental"
-    assert config["version"] == "3.0.0-dev.20261210.4"
+    assert config["version"] == "3.0.0-dev.20261210.5"
     assert config["image"] == "ghcr.io/seb5594/hass-pocket-id-app"
     assert not config.get("hassio_api", False)
     assert set(config["options"]) == {
@@ -788,6 +825,7 @@ def test_v2193_supervisor_backup_is_imported_only_for_supported_v3_upgrader(tmp_
 def test_v310_schema_handover_is_repaired_atomically_with_snapshot(tmp_path: Path, monkeypatch):
     data_dir = tmp_path / "config" / "pocket-id"
     database_path = make_v310_handover_database(data_dir)
+    patch_signing_migration_files(monkeypatch)
     monkeypatch.setattr(
         schema_repair,
         "MIGRATION_FILE",
@@ -800,7 +838,7 @@ def test_v310_schema_handover_is_repaired_atomically_with_snapshot(tmp_path: Pat
         snapshot_path.append(snapshot.create_snapshot(path, "schema_repair_test"))
 
     assert schema_repair.repair_database(data_dir, create_snapshot) is True
-    assert len(snapshot_path) == 1 and snapshot_path[0] is not None
+    assert len(snapshot_path) == 2 and all(path is not None for path in snapshot_path)
     with closing(sqlite3.connect(database_path)) as db:
         tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         indexes = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='index'")}
@@ -814,6 +852,8 @@ def test_v310_schema_handover_is_repaired_atomically_with_snapshot(tmp_path: Pat
         assert db.execute(
             "SELECT id, notes, claim_mapping_policy_id FROM clients WHERE id='client-1'"
         ).fetchone() == ("client-1", "Existing client", "policy-1")
+        assert "token_signing_alg" in schema_repair.table_columns(db, "clients")
+        assert "access_token_signing_alg" in schema_repair.table_columns(db, "apis")
         assert db.execute(
             "SELECT client_id, api_id FROM clients_allowed_apis"
         ).fetchone() == ("client-1", "api-1")
@@ -828,41 +868,52 @@ def test_v310_schema_handover_is_repaired_atomically_with_snapshot(tmp_path: Pat
         ).fetchone() == ("Keep me",)
 
     assert schema_repair.repair_database(data_dir, create_snapshot) is False
-    assert len(snapshot_path) == 1
+    assert len(snapshot_path) == 2
 
 
-def test_v2_upgrade_repairs_missing_api_signing_column_with_verified_snapshot(tmp_path: Path, monkeypatch):
+def test_v2_upgrade_repairs_client_and_api_signing_columns_with_verified_snapshot(tmp_path: Path, monkeypatch):
     data_dir = tmp_path / "config" / "pocket-id"
-    database_path = make_missing_api_signing_alg_database(data_dir)
-    monkeypatch.setattr(
-        schema_repair,
-        "API_SIGNING_ALG_MIGRATION_FILE",
-        APP / "rootfs" / "usr" / "local" / "share" / "pocket-id" / "migrations"
-        / "20261114125999_api_access_token_signing_alg.sqlite.sql",
-    )
+    database_path = make_missing_signing_alg_database(data_dir)
+    patch_signing_migration_files(monkeypatch)
     snapshot_path: list[Path] = []
 
     def create_snapshot(path: Path):
-        snapshot_path.append(snapshot.create_snapshot(path, "api_schema_repair_test"))
+        snapshot_path.append(snapshot.create_snapshot(path, "signing_schema_repair_test"))
 
     assert schema_repair.repair_database(data_dir, create_snapshot) is True
     assert len(snapshot_path) == 1 and snapshot_path[0] is not None
     with closing(sqlite3.connect(database_path)) as db:
+        client_columns = schema_repair.table_columns(db, "clients")
+        assert "token_signing_alg" in client_columns
         columns = schema_repair.table_columns(db, "apis")
         assert "access_token_signing_alg" in columns
+        client_column = next(row for row in db.execute('PRAGMA table_info("clients")')
+                             if row[1] == "token_signing_alg")
+        assert client_column[3] == 1 and client_column[4] == "''"
         api_column = next(row for row in db.execute('PRAGMA table_info("apis")')
                           if row[1] == "access_token_signing_alg")
         assert api_column[3] == 1 and api_column[4] == "''"
         assert db.execute(
+            "SELECT id, name, token_signing_alg FROM clients WHERE id='client-1'"
+        ).fetchone() == ("client-1", "Existing client", "")
+        assert db.execute(
             "SELECT id, name, audience, access_token_signing_alg FROM apis WHERE id='api-1'"
         ).fetchone() == ("api-1", "Existing API", "https://api.example.test", "")
+        assert db.execute(
+            "INSERT INTO clients (id, created_at, name, token_signing_alg) "
+            "VALUES ('new-client', '2026-12-10', 'New client', 'ES256')"
+        ).rowcount == 1
         assert db.execute(
             "INSERT INTO apis (id, created_at, name, audience, access_token_signing_alg) "
             "VALUES ('built-in', '2026-12-10', 'Pocket ID', 'https://id.example.test', 'HS256')"
         ).rowcount == 1
         assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
     with closing(sqlite3.connect(snapshot_path[0] / "pocket-id.db")) as saved:
+        assert "token_signing_alg" not in schema_repair.table_columns(saved, "clients")
         assert "access_token_signing_alg" not in schema_repair.table_columns(saved, "apis")
+        assert saved.execute("SELECT id, name FROM clients WHERE id='client-1'").fetchone() == (
+            "client-1", "Existing client"
+        )
         assert saved.execute("SELECT id, name FROM apis WHERE id='api-1'").fetchone() == (
             "api-1", "Existing API"
         )
@@ -871,9 +922,44 @@ def test_v2_upgrade_repairs_missing_api_signing_column_with_verified_snapshot(tm
     assert len(snapshot_path) == 1
 
 
-def test_api_schema_repair_leaves_unapplied_or_unknown_layouts_untouched(tmp_path: Path):
+def test_v2_upgrade_repairs_client_column_after_previous_api_only_repair(tmp_path: Path, monkeypatch):
     data_dir = tmp_path / "config" / "pocket-id"
-    database_path = make_missing_api_signing_alg_database(data_dir, version=20261114125998)
+    database_path = make_missing_signing_alg_database(data_dir, api_signing_alg=True)
+    patch_signing_migration_files(monkeypatch)
+    snapshot_path: list[Path] = []
+
+    def create_snapshot(path: Path):
+        snapshot_path.append(snapshot.create_snapshot(path, "partial_signing_repair_test"))
+
+    assert schema_repair.repair_database(data_dir, create_snapshot) is True
+    assert len(snapshot_path) == 1 and snapshot_path[0] is not None
+    with closing(sqlite3.connect(database_path)) as db:
+        assert "token_signing_alg" in schema_repair.table_columns(db, "clients")
+        assert "access_token_signing_alg" in schema_repair.table_columns(db, "apis")
+    with closing(sqlite3.connect(snapshot_path[0] / "pocket-id.db")) as saved:
+        assert "token_signing_alg" not in schema_repair.table_columns(saved, "clients")
+        assert "access_token_signing_alg" in schema_repair.table_columns(saved, "apis")
+
+
+def test_client_signing_migration_is_repaired_independently_of_api_migration(tmp_path: Path, monkeypatch):
+    data_dir = tmp_path / "config" / "pocket-id"
+    database_path = make_missing_signing_alg_database(data_dir, version=20261114125998)
+    patch_signing_migration_files(monkeypatch)
+    snapshots = []
+
+    assert schema_repair.repair_database(
+        data_dir, lambda path: snapshots.append(snapshot.create_snapshot(path, "client_only_signing_test"))
+    ) is True
+    assert len(snapshots) == 1
+    with closing(sqlite3.connect(database_path)) as db:
+        assert "token_signing_alg" in schema_repair.table_columns(db, "clients")
+        assert "access_token_signing_alg" not in schema_repair.table_columns(db, "apis")
+
+
+def test_signing_schema_repair_leaves_unapplied_or_unknown_layouts_untouched(tmp_path: Path, monkeypatch):
+    patch_signing_migration_files(monkeypatch)
+    data_dir = tmp_path / "config" / "pocket-id"
+    database_path = make_missing_signing_alg_database(data_dir, version=20261114125996)
     before = database_path.read_bytes()
     snapshots = []
 
@@ -882,25 +968,20 @@ def test_api_schema_repair_leaves_unapplied_or_unknown_layouts_untouched(tmp_pat
     assert database_path.read_bytes() == before
 
     with closing(sqlite3.connect(database_path)) as db:
-        db.execute("UPDATE goose_db_version SET version_id = 20261114130000 WHERE id = 2")
-        db.execute("ALTER TABLE apis DROP COLUMN allow_cimd_clients")
+        db.execute("UPDATE goose_db_version SET version_id = 20261114125998 WHERE id = 2")
+        db.execute("ALTER TABLE clients DROP COLUMN name")
         db.commit()
     before = database_path.read_bytes()
-    with pytest.raises(schema_repair.SchemaRepairError, match="does not match the known v2-upgrade layout"):
+    with pytest.raises(schema_repair.SchemaRepairError, match="clients table does not match the known v2-upgrade layout"):
         schema_repair.repair_database(data_dir, lambda path: snapshots.append(path))
     assert snapshots == []
     assert database_path.read_bytes() == before
 
 
-def test_api_schema_repair_requires_snapshot_to_succeed_before_database_change(tmp_path: Path, monkeypatch):
+def test_signing_schema_repair_requires_snapshot_before_any_column_change(tmp_path: Path, monkeypatch):
     data_dir = tmp_path / "config" / "pocket-id"
-    database_path = make_missing_api_signing_alg_database(data_dir)
-    monkeypatch.setattr(
-        schema_repair,
-        "API_SIGNING_ALG_MIGRATION_FILE",
-        APP / "rootfs" / "usr" / "local" / "share" / "pocket-id" / "migrations"
-        / "20261114125999_api_access_token_signing_alg.sqlite.sql",
-    )
+    database_path = make_missing_signing_alg_database(data_dir)
+    patch_signing_migration_files(monkeypatch)
     before = database_path.read_bytes()
 
     def fail_snapshot(_path: Path):
@@ -910,6 +991,7 @@ def test_api_schema_repair_requires_snapshot_to_succeed_before_database_change(t
         schema_repair.repair_database(data_dir, fail_snapshot)
     assert database_path.read_bytes() == before
     with closing(sqlite3.connect(database_path)) as db:
+        assert "token_signing_alg" not in schema_repair.table_columns(db, "clients")
         assert "access_token_signing_alg" not in schema_repair.table_columns(db, "apis")
 
 

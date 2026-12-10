@@ -11,10 +11,17 @@ from pathlib import Path
 
 
 BASELINE_VERSION = 20261114130000
+CLIENT_SIGNING_ALG_MIGRATION_VERSION = 20261114125997
 API_SIGNING_ALG_MIGRATION_VERSION = 20261114125999
 MIGRATION_FILE = Path("/usr/local/share/pocket-id/migrations/20261114125995_rename_oidc_clients_to_clients.sqlite.sql")
+CLIENT_SIGNING_ALG_MIGRATION_FILE = Path(
+    "/usr/local/share/pocket-id/migrations/20261114125997_client_token_signing_alg.sqlite.sql"
+)
 API_SIGNING_ALG_MIGRATION_FILE = Path(
     "/usr/local/share/pocket-id/migrations/20261114125999_api_access_token_signing_alg.sqlite.sql"
+)
+EXPECTED_CLIENT_SIGNING_ALG_MIGRATION = (
+    "ALTER TABLE clients ADD COLUMN token_signing_alg TEXT NOT NULL DEFAULT '';"
 )
 EXPECTED_API_SIGNING_ALG_MIGRATION = (
     "ALTER TABLE apis ADD COLUMN access_token_signing_alg TEXT NOT NULL DEFAULT '';"
@@ -145,29 +152,54 @@ def repair_candidate(db: sqlite3.Connection, data_dir: Path) -> bool:
     )
 
 
-def api_signing_alg_repair_candidate(db: sqlite3.Connection, data_dir: Path) -> bool:
+def signing_alg_repair_candidates(db: sqlite3.Connection, data_dir: Path) -> list[tuple[str, str, int, Path, str]]:
+    """Return only official signing-alg migrations recorded as applied but missing their column."""
     tables = object_names(db, "table")
-    if "apis" not in tables or "goose_db_version" not in tables:
-        return False
-    if not migration_source_is_v2(data_dir):
-        return False
+    if "goose_db_version" not in tables or not migration_source_is_v2(data_dir):
+        return []
 
-    columns = table_columns(db, "apis")
-    if "access_token_signing_alg" in columns:
-        return False
-    if max(applied_versions(db), default=0) < API_SIGNING_ALG_MIGRATION_VERSION:
-        # The upstream migration has not been recorded as applied; let Pocket ID run it.
-        return False
-
-    # Pocket ID upgrade v3.12.0 applies this exact migration to imported v2 databases.
-    # Only repair the known migrated API layout, with the other new API column present.
-    required_columns = {"id", "created_at", "updated_at", "name", "audience", "allow_cimd_clients"}
-    if not required_columns.issubset(columns):
-        raise SchemaRepairError(
-            "The database marks Pocket ID migration 20261114125999 as applied, but its API table "
-            "does not match the known v2-upgrade layout. No database changes were made."
-        )
-    return True
+    latest_applied = max(applied_versions(db), default=0)
+    migrations = (
+        (
+            "clients",
+            "token_signing_alg",
+            CLIENT_SIGNING_ALG_MIGRATION_VERSION,
+            CLIENT_SIGNING_ALG_MIGRATION_FILE,
+            EXPECTED_CLIENT_SIGNING_ALG_MIGRATION,
+            {"id", "created_at", "name"},
+            "client",
+        ),
+        (
+            "apis",
+            "access_token_signing_alg",
+            API_SIGNING_ALG_MIGRATION_VERSION,
+            API_SIGNING_ALG_MIGRATION_FILE,
+            EXPECTED_API_SIGNING_ALG_MIGRATION,
+            {"id", "created_at", "updated_at", "name", "audience", "allow_cimd_clients"},
+            "API",
+        ),
+    )
+    missing = []
+    for table, column, version, migration_file, expected_sql, required_columns, label in migrations:
+        if latest_applied < version:
+            # The upstream migration is not recorded as applied; let Pocket ID run it.
+            continue
+        if table not in tables:
+            raise SchemaRepairError(
+                f"The database marks Pocket ID {label} signing migration {version} as applied, "
+                f"but its {table} table is missing after compatibility checks. No database changes were made."
+            )
+        columns = table_columns(db, table)
+        if column in columns:
+            continue
+        if not required_columns.issubset(columns):
+            raise SchemaRepairError(
+                f"The database marks Pocket ID {label} signing migration {version} as applied, "
+                f"but its {table} table does not match the known v2-upgrade layout. "
+                "No database changes were made."
+            )
+        missing.append((table, column, version, migration_file, expected_sql))
+    return missing
 
 
 def statements_from_sql(text: str) -> list[str]:
@@ -213,7 +245,7 @@ def verify_repaired_schema(db: sqlite3.Connection, expected_counts: dict[str, in
 def snapshot_before_repair(data_dir: Path) -> None:
     script = Path(__file__).with_name("pocket-id-snapshot.py")
     subprocess.run(
-        [sys.executable, str(script), "--data-dir", str(data_dir), "--reason", "schema_repair_v310_to_v311"],
+        [sys.executable, str(script), "--data-dir", str(data_dir), "--reason", "schema_repair_compatibility"],
         check=True,
     )
 
@@ -223,51 +255,52 @@ def repair_database(data_dir: Path, create_snapshot=snapshot_before_repair) -> b
     if not database_path.is_file() or database_path.is_symlink():
         return False
     try:
-        api_repaired = repair_missing_api_signing_alg(data_dir, create_snapshot)
+        oidc_repaired = False
         with closing(sqlite3.connect(database_path, timeout=30)) as db:
             db.execute("PRAGMA busy_timeout=30000")
-            if api_repaired and "claim_mapping_policies" in object_names(db, "table"):
-                return True
-            if not repair_candidate(db, data_dir):
-                return api_repaired
-            before_fk_errors = list(db.execute("PRAGMA foreign_key_check"))
-            if before_fk_errors:
-                raise SchemaRepairError(
-                    "SQLite already reports foreign-key errors; refusing to alter the database"
-                )
-            expected_counts = {
-                OLD_TO_NEW_TABLES[table]: int(db.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()[0])
-                for table in OLD_TABLES
-            }
-            statements = statements_from_sql(MIGRATION_FILE.read_text(encoding="utf-8"))
-            create_snapshot(data_dir)
-            log("Created a verified pre-repair snapshot; applying the official v3.11 OIDC table rename.")
-            db.execute("PRAGMA foreign_keys = OFF")
-            db.execute("BEGIN IMMEDIATE")
-            try:
-                for statement in statements:
-                    db.execute(statement)
-                verify_repaired_schema(db, expected_counts)
-                db.commit()
-            except Exception:
-                db.rollback()
-                raise
-            finally:
-                db.execute("PRAGMA foreign_keys = ON")
-            log("Compatibility migration completed and SQLite integrity checks passed.")
-            return True
+            if repair_candidate(db, data_dir):
+                before_fk_errors = list(db.execute("PRAGMA foreign_key_check"))
+                if before_fk_errors:
+                    raise SchemaRepairError(
+                        "SQLite already reports foreign-key errors; refusing to alter the database"
+                    )
+                expected_counts = {
+                    OLD_TO_NEW_TABLES[table]: int(db.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()[0])
+                    for table in OLD_TABLES
+                }
+                statements = statements_from_sql(MIGRATION_FILE.read_text(encoding="utf-8"))
+                create_snapshot(data_dir)
+                log("Created a verified pre-repair snapshot; applying the official v3.11 OIDC table rename.")
+                db.execute("PRAGMA foreign_keys = OFF")
+                db.execute("BEGIN IMMEDIATE")
+                try:
+                    for statement in statements:
+                        db.execute(statement)
+                    verify_repaired_schema(db, expected_counts)
+                    db.commit()
+                except Exception:
+                    db.rollback()
+                    raise
+                finally:
+                    db.execute("PRAGMA foreign_keys = ON")
+                log("Compatibility migration completed and SQLite integrity checks passed.")
+                oidc_repaired = True
+
+        signing_alg_repaired = repair_missing_signing_alg(data_dir, create_snapshot)
+        return oidc_repaired or signing_alg_repaired
     except (OSError, sqlite3.Error) as error:
         raise SchemaRepairError(f"Could not apply the verified compatibility migration: {error}") from error
 
 
-def repair_missing_api_signing_alg(data_dir: Path, create_snapshot=snapshot_before_repair) -> bool:
+def repair_missing_signing_alg(data_dir: Path, create_snapshot=snapshot_before_repair) -> bool:
     database_path = data_dir / "pocket-id.db"
     if not database_path.is_file() or database_path.is_symlink():
         return False
     try:
         with closing(sqlite3.connect(database_path, timeout=30)) as db:
             db.execute("PRAGMA busy_timeout=30000")
-            if not api_signing_alg_repair_candidate(db, data_dir):
+            missing = signing_alg_repair_candidates(db, data_dir)
+            if not missing:
                 return False
             before_fk_errors = list(db.execute("PRAGMA foreign_key_check"))
             if before_fk_errors:
@@ -277,31 +310,45 @@ def repair_missing_api_signing_alg(data_dir: Path, create_snapshot=snapshot_befo
             before_integrity = db.execute("PRAGMA integrity_check").fetchone()
             if not before_integrity or before_integrity[0] != "ok":
                 raise SchemaRepairError("SQLite integrity check failed before the API schema repair")
-            api_count = int(db.execute('SELECT COUNT(*) FROM "apis"').fetchone()[0])
-            statements = statements_from_sql(API_SIGNING_ALG_MIGRATION_FILE.read_text(encoding="utf-8"))
-            if statements != [EXPECTED_API_SIGNING_ALG_MIGRATION]:
-                raise SchemaRepairError("Bundled API signing algorithm migration does not match the verified SQL")
+            row_counts = {
+                table: int(db.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()[0])
+                for table, _, _, _, _ in missing
+            }
+            migration_statements = []
+            for table, column, version, migration_file, expected_sql in missing:
+                statements = statements_from_sql(migration_file.read_text(encoding="utf-8"))
+                if statements != [expected_sql]:
+                    raise SchemaRepairError(
+                        f"Bundled Pocket ID signing migration {version} does not match the verified SQL"
+                    )
+                migration_statements.append((table, column, version, statements[0]))
 
         create_snapshot(data_dir)
-        log(
-            "Created a verified pre-repair snapshot; applying Pocket ID migration "
-            "20261114125999_api_access_token_signing_alg."
-        )
+        versions = ", ".join(str(version) for _, _, version, _ in migration_statements)
+        log(f"Created a verified pre-repair snapshot; applying Pocket ID signing migration(s) {versions}.")
 
         with closing(sqlite3.connect(database_path, timeout=30)) as db:
             db.execute("PRAGMA busy_timeout=30000")
             db.execute("BEGIN IMMEDIATE")
             try:
-                if not api_signing_alg_repair_candidate(db, data_dir):
+                current = signing_alg_repair_candidates(db, data_dir)
+                current_ids = [(table, column, version) for table, column, version, _, _ in current]
+                expected_ids = [(table, column, version) for table, column, version, _, _ in missing]
+                if current_ids != expected_ids:
                     db.rollback()
-                    return False
-                for statement in statements:
+                    raise SchemaRepairError(
+                        "Pocket ID schema changed while its recovery snapshot was being created; "
+                        "no signing-column repair was applied."
+                    )
+                for _, _, _, statement in migration_statements:
                     db.execute(statement)
-                columns = table_columns(db, "apis")
-                if "access_token_signing_alg" not in columns:
-                    raise SchemaRepairError("API signing algorithm column verification failed")
-                if int(db.execute('SELECT COUNT(*) FROM "apis"').fetchone()[0]) != api_count:
-                    raise SchemaRepairError("API row count changed unexpectedly")
+                for table, column, _, _, _ in missing:
+                    if column not in table_columns(db, table):
+                        raise SchemaRepairError(f"{table}.{column} verification failed")
+                for table, expected_count in row_counts.items():
+                    actual_count = int(db.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()[0])
+                    if actual_count != expected_count:
+                        raise SchemaRepairError(f"{table} row count changed unexpectedly")
                 if list(db.execute("PRAGMA foreign_key_check")):
                     raise SchemaRepairError("Foreign-key verification failed after the API schema repair")
                 integrity = db.execute("PRAGMA integrity_check").fetchone()
@@ -311,7 +358,8 @@ def repair_missing_api_signing_alg(data_dir: Path, create_snapshot=snapshot_befo
             except Exception:
                 db.rollback()
                 raise
-        log("Pocket ID API schema repair completed; existing API rows and SQLite integrity were verified.")
+        repaired = ", ".join(f"{table}.{column}" for table, column, _, _, _ in missing)
+        log(f"Pocket ID signing schema repair completed for {repaired}; row counts and SQLite integrity were verified.")
         return True
     except (OSError, sqlite3.Error) as error:
         raise SchemaRepairError(f"Could not apply the verified API schema repair: {error}") from error

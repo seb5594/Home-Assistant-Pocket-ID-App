@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.0.0-dev.20261210.5 (2026-12-10)
+
+- Repair both Pocket ID v3.12 signing schema fields (`clients.token_signing_alg` and `apis.access_token_signing_alg`) when the imported-v2 database already marks their migrations applied.
+- Run only the missing, source-verified ALTER statements after a recovery snapshot, in one transaction, then verify both row counts and SQLite integrity.
+
 ## 3.0.0-dev.20261210.4 (2026-12-10)
 
 - Remove the redundant root `ingress_entry`; Supervisor already supplies the trailing slash for the app ingress URL, and appending another `/` generated a double-slash route.
