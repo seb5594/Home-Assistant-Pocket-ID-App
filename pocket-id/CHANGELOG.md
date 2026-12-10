@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.0.0-dev.20261210.4 (2026-12-10)
+
+- Remove the redundant root `ingress_entry`; Supervisor already supplies the trailing slash for the app ingress URL, and appending another `/` generated a double-slash route.
+- Declare Home Assistant 2026.12.0 as the minimum version because this build trusts the Supervisor-provided `X-Forwarded-Prefix` header introduced in that release.
+
 ## 3.0.0-dev.20261210.3 (2026-12-10)
 
 - Repair the missing `apis.access_token_signing_alg` column in migrated v2 SQLite databases when the upstream migration marker already says it was applied.

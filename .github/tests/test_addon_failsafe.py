@@ -179,7 +179,7 @@ def test_manifest_options_translations_arches_and_official_pngs():
     config = yaml.safe_load((APP / "config.yaml").read_text(encoding="utf-8"))
     expected = {"amd64", "aarch64", "armv7", "armhf", "i386"}
     assert config["stage"] == "experimental"
-    assert config["version"] == "3.0.0-dev.20261210.3"
+    assert config["version"] == "3.0.0-dev.20261210.4"
     assert config["image"] == "ghcr.io/seb5594/hass-pocket-id-app"
     assert not config.get("hassio_api", False)
     assert set(config["options"]) == {
@@ -195,6 +195,14 @@ def test_manifest_options_translations_arches_and_official_pngs():
     assert config["ports"]["5594/tcp"] is None
     assert config["ports"]["1414/udp"] is None
     assert config["ingress_port"] == 5594
+    assert config["homeassistant"] == "2026.12.0"
+    assert "ingress_entry" not in config
+    # Supervisor's ingress URL includes the root slash before concatenating ingress_entry.
+    # Leaving the entry unset must preserve a single canonical slash after the token.
+    ingress_root = "/api/hassio_ingress/test-token/"
+    ingress_entry = config.get("ingress_entry")
+    generated_ingress_url = ingress_root + ingress_entry if ingress_entry else ingress_root
+    assert generated_ingress_url == "/api/hassio_ingress/test-token/"
     assert "webui" not in config
     assert set(config["arch"]) == expected
     assert not (APP / "build.yaml").exists()
