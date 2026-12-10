@@ -1,11 +1,25 @@
 # Changelog
 
-## 3.0.0-dev.20261210.1 (2026-12-10 14:34 UTC)
 
-- Fix the upstream watcher checkout for the private `hass-workflows` repository by passing `ORCHESTRATION_PAT`.
-- Accept valid `X-Forwarded-Prefix` and legacy `X-Ingress-Path` headers independent of the ingress peer address, and log root-request prefix detection without exposing its token.
-- Pin all architectures to `ghcr.io/seb5594/home-assistant-base:3.25-2026.11.1`.
-- Keep SHA pins only for Pocket ID upstream; use version tags for Go and Vite Plus.
+## 3.0.0-dev.20261210.1 (2026-12-10 14:42 UTC)
+
+- Upstream image: ghcr.io/pocket-id/pocket-id:next (v2.19.2-next)
+- Image digest: sha256:1a3d0712ffe3c5a13e5b3b94720b57794323a9c30c4dd1966980b30cfc7a2d29
+- Source: [892894932916](https://github.com/pocket-id/pocket-id/commit/892894932916aa1472f23ea4d9aae73df324fc48)
+
+### Upstream commits
+- [2fa7a8b](https://github.com/pocket-id/pocket-id/commit/2fa7a8b5a003cd457edbbe3a8051f0e59aa7a4e3) refactor: derive a separate HS256 key for each kind of internal token (#1958) (@ItalyPaleAle)
+- [f1f4b79](https://github.com/pocket-id/pocket-id/commit/f1f4b7935aa0e5b3e3336be9e69903de477129cd) feat(pq): upgrade fosite to v1.9.0 (#1962) (@ItalyPaleAle)
+- [df2b9ec](https://github.com/pocket-id/pocket-id/commit/df2b9eca42bace0fec08f6576ad416df13878e82) fix: show an error instead of signing out when Pocket ID is opened over insecure HTTP (@stonith404)
+- [4cd64a7](https://github.com/pocket-id/pocket-id/commit/4cd64a754d1c00f6d8db47a7df3b46a27e68b423) feat: point browsers without passkey support to other ways to sign in (@stonith404)
+- [b4c21b3](https://github.com/pocket-id/pocket-id/commit/b4c21b3223f17ca612ceec49d5564c65e397663f) feat!: make login codes by email opt-in or exclude admins (@stonith404)
+- [ea6a62d](https://github.com/pocket-id/pocket-id/commit/ea6a62d352a3b27b0a99a45d80c12ef2d2a4937a) feat: show setting notes as a footnote with a hint or warning icon (@stonith404)
+- [87bdb86](https://github.com/pocket-id/pocket-id/commit/87bdb860c63efab7d7d4728ac8174036f865d4f2) feat: show the feature selection on onboarding as setting cards beside the heading (@stonith404)
+- [589e259](https://github.com/pocket-id/pocket-id/commit/589e2595e32dec8da26c4495edc1d5ccce277385) feat: let clients and APIs choose the algorithm that signs their tokens (#1960) (@stonith404)
+- [6edf0d1](https://github.com/pocket-id/pocket-id/commit/6edf0d1ce9a6b29fd0c926fbf01d5c6e9ad5f984) chore: upgrade the Pocket ID upgrade tool to v3.12.0 (@stonith404)
+- [8928949](https://github.com/pocket-id/pocket-id/commit/892894932916aa1472f23ea4d9aae73df324fc48) fix: make the login code tests pass in CI (@stonith404)
+
+Migration and upgrade safeguards are maintained by this Home Assistant app.
 
 ## 3.0.0-dev.20261210 (2026-12-10 13:02 UTC)
 
