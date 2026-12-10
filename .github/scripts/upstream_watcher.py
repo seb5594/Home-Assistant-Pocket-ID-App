@@ -217,7 +217,7 @@ def write_outputs(values: dict[str, str]) -> None:
                 handle.write(f"{key}={value}\n")
 
 
-def prepare_update(config_path: Path, build_path: Path, changelog_path: Path, state_path: Path,
+def prepare_update(config_path: Path, changelog_path: Path, state_path: Path,
                    image_info: dict[str, str], upstream_repo: str, repository: str,
                    token: str = "", force: bool = False, today: dt.date | None = None) -> dict[str, str]:
     import yaml
@@ -233,15 +233,29 @@ def prepare_update(config_path: Path, build_path: Path, changelog_path: Path, st
     if not needs_build:
         return {"changed": "false", "needs_build": "false", "new_version": current_version}
     if same_source and not force:
-        # A previous build failed after source state was committed. Repair the build
-        # metadata if necessary, then retry that exact version without version drift.
+        # A previous build failed after source state was committed. Repair Dockerfile
+        # defaults if necessary, then retry that exact version without version drift.
         dockerfile = config_path.parent / "Dockerfile"
         dockerfile_text = dockerfile.read_text(encoding="utf-8")
-        build_version = re.search(r"(?m)^ARG BUILD_VERSION=(\S+)$", dockerfile_text)
-        if not build_version:
-            raise RuntimeError("Dockerfile must declare ARG BUILD_VERSION")
-        if build_version.group(1) != current_version:
-            replace_docker_arg(dockerfile, "BUILD_VERSION", current_version)
+        expected_args = {
+            "BUILD_VERSION": current_version,
+            "UPSTREAM_TAG": image_info["image"].rsplit(":", 1)[1],
+            "UPSTREAM_REF": image_info["revision"],
+            "UPSTREAM_VERSION": image_info["version"],
+            "UPSTREAM_IMAGE_DIGEST": image_info["digest"],
+        }
+        repaired = False
+        for name, value in expected_args.items():
+            match = re.search(rf"(?m)^ARG {re.escape(name)}=(\S+)$", dockerfile_text)
+            if not match:
+                raise RuntimeError(f"Dockerfile must declare ARG {name}")
+            if match.group(1) != value:
+                replace_docker_arg(dockerfile, name, value)
+                dockerfile_text = re.sub(
+                    rf"(?m)^ARG {re.escape(name)}=\S+$", f"ARG {name}={value}", dockerfile_text, count=1
+                )
+                repaired = True
+        if repaired:
             return {"changed": "true", "needs_build": "true", "new_version": current_version}
         return {"changed": "false", "needs_build": "true", "new_version": current_version}
 
@@ -259,16 +273,16 @@ def prepare_update(config_path: Path, build_path: Path, changelog_path: Path, st
         config["version"] = new_version
         config_path.write_text(yaml.safe_dump(config, sort_keys=False, allow_unicode=True), encoding="utf-8")
 
-    build = yaml.safe_load(build_path.read_text(encoding="utf-8"))
-    args = build.setdefault("args", {})
-    args.update({"UPSTREAM_TAG": image_info["image"].rsplit(":", 1)[1],
-                 "UPSTREAM_REF": image_info["revision"], "UPSTREAM_VERSION": image_info["version"],
-                 "UPSTREAM_IMAGE_DIGEST": image_info["digest"]})
-    build_path.write_text(yaml.safe_dump(build, sort_keys=False, allow_unicode=True), encoding="utf-8")
     dockerfile = config_path.parent / "Dockerfile"
     replace_docker_arg(dockerfile, "BUILD_VERSION", new_version)
-    for name in ("UPSTREAM_TAG", "UPSTREAM_REF", "UPSTREAM_VERSION", "UPSTREAM_IMAGE_DIGEST"):
-        replace_docker_arg(dockerfile, name, str(args[name]))
+    docker_args = {
+        "UPSTREAM_TAG": image_info["image"].rsplit(":", 1)[1],
+        "UPSTREAM_REF": image_info["revision"],
+        "UPSTREAM_VERSION": image_info["version"],
+        "UPSTREAM_IMAGE_DIGEST": image_info["digest"],
+    }
+    for name, value in docker_args.items():
+        replace_docker_arg(dockerfile, name, value)
     prepend_changelog(changelog_path, entry)
     state.update({"upstream_repo": upstream_repo, "upstream_image": image_info["image"],
                   "last_commit_sha": image_info["revision"], "last_image_digest": image_info["digest"],
@@ -281,7 +295,6 @@ def prepare_update(config_path: Path, build_path: Path, changelog_path: Path, st
 def main() -> int:
     parser = argparse.ArgumentParser(description="Watch Pocket ID's verified v3/next image and source revision")
     parser.add_argument("--config", required=True)
-    parser.add_argument("--build", required=True)
     parser.add_argument("--changelog", required=True)
     parser.add_argument("--state-file", required=True)
     parser.add_argument("--upstream-repo", default="pocket-id/pocket-id")
@@ -293,7 +306,7 @@ def main() -> int:
         raise SystemExit("The requests package is required by the upstream watcher")
     token = os.environ.get("GITHUB_TOKEN", "")
     info = select_upstream_image(args.upstream_image)
-    result = prepare_update(Path(args.config), Path(args.build), Path(args.changelog), Path(args.state_file),
+    result = prepare_update(Path(args.config), Path(args.changelog), Path(args.state_file),
                             info, args.upstream_repo, args.repository, token,
                             force=args.force or os.environ.get("FORCE_BUILD", "false").lower() == "true")
     write_outputs(result)

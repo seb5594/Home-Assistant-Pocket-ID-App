@@ -1,7 +1,18 @@
 # Changelog
 
+## 3.0.0-dev.20261210.2 (2026-12-10)
+
+- Remove the obsolete `build.yaml`; the Dockerfile now holds the build argument defaults and the upstream watcher updates its pinned source and image metadata there.
+- Keep Home Assistant app metadata as the source for supported architectures while using the pinned base image default in the Dockerfile.
 
 ## 3.0.0-dev.20261210.1 (2026-12-10 14:42 UTC)
+
+### App changes
+- Fix the upstream watcher checkout for the private `hass-workflows` repository by passing `ORCHESTRATION_PAT`.
+- Accept valid Home Assistant ingress prefix headers independent of the ingress peer address, and log prefix detection without exposing its token.
+- Pin the Home Assistant base image and remove Go/Vite digest pins.
+
+### Pocket ID upstream
 
 - Upstream image: ghcr.io/pocket-id/pocket-id:next (v2.19.2-next)
 - Image digest: sha256:1a3d0712ffe3c5a13e5b3b94720b57794323a9c30c4dd1966980b30cfc7a2d29

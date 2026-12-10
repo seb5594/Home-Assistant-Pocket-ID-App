@@ -143,10 +143,9 @@ def make_supervisor_backup(tmp_path: Path, files: dict[str, bytes] | None = None
 
 def test_manifest_options_translations_arches_and_official_pngs():
     config = yaml.safe_load((APP / "config.yaml").read_text(encoding="utf-8"))
-    build = yaml.safe_load((APP / "build.yaml").read_text(encoding="utf-8"))
     expected = {"amd64", "aarch64", "armv7", "armhf", "i386"}
     assert config["stage"] == "experimental"
-    assert config["version"] == "3.0.0-dev.20261210.1"
+    assert config["version"] == "3.0.0-dev.20261210.2"
     assert config["image"] == "ghcr.io/seb5594/hass-pocket-id-app"
     assert not config.get("hassio_api", False)
     assert set(config["options"]) == {
@@ -164,7 +163,7 @@ def test_manifest_options_translations_arches_and_official_pngs():
     assert config["ingress_port"] == 5594
     assert "webui" not in config
     assert set(config["arch"]) == expected
-    assert set(build["build_from"]) == expected
+    assert not (APP / "build.yaml").exists()
     assert set(config["options"]) == set(config["schema"])
     for language in ("en", "de"):
         translations = yaml.safe_load((APP / "translations" / f"{language}.yaml").read_text(encoding="utf-8"))
@@ -189,8 +188,10 @@ def test_manifest_options_translations_arches_and_official_pngs():
     project = json.loads((ROOT / "project.json").read_text(encoding="utf-8"))
     assert project["base_image"] == base_image
     assert set(project["base_images"].values()) == {base_image}
-    assert set(build["build_from"].values()) == {base_image}
     assert base_image in dockerfile
+    assert f"ARG BUILD_FROM={base_image}" in dockerfile
+    assert "ARG VITE_PLUS_IMAGE=ghcr.io/voidzero-dev/vite-plus:1.7.0" in dockerfile
+    assert "ARG GO_VERSION=1.27.4" in dockerfile
     assert "EXPOSE 1411 5594 1414/udp" in dockerfile
     assert 'INGRESS_PORT="5594"' in proxy_service
     assert "--upstream-port \"${UPSTREAM_PORT}\"" in proxy_service
@@ -199,8 +200,6 @@ def test_manifest_options_translations_arches_and_official_pngs():
     assert "UPSTREAM_REF" in dockerfile
     assert "@sha256:" not in dockerfile
     assert "GO_SHA256" not in dockerfile
-    assert build["args"]["VITE_PLUS_IMAGE"] == "ghcr.io/voidzero-dev/vite-plus:1.7.0"
-    assert not any(name.startswith("GO_SHA256") for name in build["args"])
     assert "func upgradeLegacyDatabase" in dockerfile
     assert "upstream-v2-upgrade-supported" in dockerfile
     assert "COPY rootfs /" in dockerfile
@@ -223,6 +222,7 @@ def test_managed_ci_and_daily_watcher_are_wired_to_hass_workflows():
     watcher_text = (ROOT / ".github" / "workflows" / "watch-upstream.yaml").read_text(encoding="utf-8")
     assert "schedule:" in watcher_text and "cron:" in watcher_text
     assert "ghcr.io/pocket-id/pocket-id:v3" in watcher_text
+    assert "build.yaml" not in watcher_text
     assert "event-name: push" in watcher_text
     assert "ref: refs/heads/${{ github.event.repository.default_branch }}" in watcher_text
     assert 'git push origin "HEAD:${DEFAULT_BRANCH}"' in watcher_text
@@ -1146,10 +1146,15 @@ def test_upstream_update_pins_image_and_retries_failed_release_without_version_d
     config_path = tmp_path / "pocket-id" / "config.yaml"
     config_path.parent.mkdir()
     config_path.write_text("name: Pocket ID\nslug: pocket-id\nversion: 3.0.0-dev.20261207\nstage: experimental\n", encoding="utf-8")
-    build_path = config_path.parent / "build.yaml"
-    build_path.write_text("build_from:\n  amd64: example/base:3.24\nargs:\n  UPSTREAM_TAG: next\n", encoding="utf-8")
     dockerfile = config_path.parent / "Dockerfile"
-    dockerfile.write_text("ARG BUILD_VERSION=3.0.0-dev.20261206\nARG UPSTREAM_TAG=next\nARG UPSTREAM_REF=main\nARG UPSTREAM_VERSION=unknown\nARG UPSTREAM_IMAGE_DIGEST=unknown\n", encoding="utf-8")
+    dockerfile.write_text(
+        "ARG BUILD_VERSION=3.0.0-dev.20261206\n"
+        "ARG UPSTREAM_TAG=next\n"
+        "ARG UPSTREAM_REF=main\n"
+        "ARG UPSTREAM_VERSION=unknown\n"
+        "ARG UPSTREAM_IMAGE_DIGEST=unknown\n",
+        encoding="utf-8",
+    )
     changelog_path = config_path.parent / "CHANGELOG.md"
     changelog_path.write_text("# Changelog\n", encoding="utf-8")
     state_path = tmp_path / ".github" / "upstream_state.json"
@@ -1162,25 +1167,32 @@ def test_upstream_update_pins_image_and_retries_failed_release_without_version_d
         "sha": sha, "commit": {"message": "fix: upstream change", "author": {"name": "Dev"}},
         "author": {"login": "dev"},
     }])
-    first = watcher.prepare_update(config_path, build_path, changelog_path, state_path, info,
+    first = watcher.prepare_update(config_path, changelog_path, state_path, info,
                                    "pocket-id/pocket-id", "seb5594/Home-Assistant-Pocket-ID-App",
                                    today=dt.date(2026, 12, 7))
     assert first == {"changed": "true", "needs_build": "true", "new_version": "3.0.0-dev.20261207"}
     assert yaml.safe_load(config_path.read_text())["version"] == first["new_version"]
-    assert yaml.safe_load(build_path.read_text())["args"]["UPSTREAM_REF"] == sha
     assert f"ARG BUILD_VERSION={first['new_version']}" in dockerfile.read_text()
+    assert "ARG UPSTREAM_TAG=next" in dockerfile.read_text()
     assert f"ARG UPSTREAM_REF={sha}" in dockerfile.read_text()
+    assert f"ARG UPSTREAM_VERSION={info['version']}" in dockerfile.read_text()
+    assert f"ARG UPSTREAM_IMAGE_DIGEST={digest}" in dockerfile.read_text()
     assert "fix: upstream change" in changelog_path.read_text()
-    dockerfile.write_text(dockerfile.read_text().replace(
-        f"ARG BUILD_VERSION={first['new_version']}", "ARG BUILD_VERSION=3.0.0-dev.20261206"), encoding="utf-8")
-    retry = watcher.prepare_update(config_path, build_path, changelog_path, state_path, info,
+    dockerfile.write_text(
+        dockerfile.read_text()
+        .replace(f"ARG BUILD_VERSION={first['new_version']}", "ARG BUILD_VERSION=3.0.0-dev.20261206")
+        .replace(f"ARG UPSTREAM_REF={sha}", "ARG UPSTREAM_REF=stale"),
+        encoding="utf-8",
+    )
+    retry = watcher.prepare_update(config_path, changelog_path, state_path, info,
                                    "pocket-id/pocket-id", "seb5594/Home-Assistant-Pocket-ID-App")
     assert retry == {"changed": "true", "needs_build": "true", "new_version": first["new_version"]}
     assert f"ARG BUILD_VERSION={first['new_version']}" in dockerfile.read_text()
-    retry = watcher.prepare_update(config_path, build_path, changelog_path, state_path, info,
+    assert f"ARG UPSTREAM_REF={sha}" in dockerfile.read_text()
+    retry = watcher.prepare_update(config_path, changelog_path, state_path, info,
                                    "pocket-id/pocket-id", "seb5594/Home-Assistant-Pocket-ID-App")
     assert retry == {"changed": "false", "needs_build": "true", "new_version": first["new_version"]}
-    released = watcher.prepare_update(config_path, build_path, changelog_path, state_path,
+    released = watcher.prepare_update(config_path, changelog_path, state_path,
                                       {**info, "revision": "c" * 40, "digest": "sha256:" + "d" * 64},
                                       "pocket-id/pocket-id", "seb5594/Home-Assistant-Pocket-ID-App",
                                       today=dt.date(2026, 12, 7))

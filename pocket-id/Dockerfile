@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 ARG BUILD_FROM=ghcr.io/seb5594/home-assistant-base:3.25-2026.11.1
-ARG BUILD_VERSION=3.0.0-dev.20261210.1
+ARG BUILD_VERSION=3.0.0-dev.20261210.2
 ARG VITE_PLUS_IMAGE=ghcr.io/voidzero-dev/vite-plus:1.7.0
 ARG UPSTREAM_TAG=next
 ARG UPSTREAM_REF=892894932916aa1472f23ea4d9aae73df324fc48
