@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 ARG BUILD_FROM=ghcr.io/seb5594/home-assistant-base:3.25-2026.11.1
-ARG BUILD_VERSION=3.0.0-dev.20261210.5
+ARG BUILD_VERSION=3.0.0-dev.20261210.6
 ARG VITE_PLUS_IMAGE=ghcr.io/voidzero-dev/vite-plus:1.7.0
 ARG UPSTREAM_TAG=next
 ARG UPSTREAM_REF=892894932916aa1472f23ea4d9aae73df324fc48
@@ -38,12 +38,16 @@ RUN --mount=type=cache,id=pocket-id-pnpm,target=/home/vp/.local/share/pnpm/store
 
 COPY --chown=vp:vp frontend-patches/patch-footer.cjs /tmp/patch-footer.cjs
 COPY --chown=vp:vp frontend-patches/patch-ingress-base.cjs /tmp/patch-ingress-base.cjs
+COPY --chown=vp:vp frontend-patches/patch-ingress-routes.cjs /tmp/patch-ingress-routes.cjs
 COPY --chown=vp:vp frontend-patches/BrandFooter.svelte /tmp/BrandFooter.svelte
 RUN node /tmp/patch-footer.cjs \
       /app/frontend/src/routes/+layout.svelte \
       /tmp/BrandFooter.svelte \
       /app/frontend/src/lib/components/BrandFooter.svelte \
-    && node /tmp/patch-ingress-base.cjs /app/frontend/vite.config.ts
+    && node /tmp/patch-ingress-base.cjs /app/frontend/vite.config.ts \
+    && node /tmp/patch-ingress-routes.cjs \
+      /app/frontend/src/routes/+page.ts \
+      /app/frontend/src/lib/utils/redirection-util.ts
 RUN --mount=type=cache,target=/app/frontend/node_modules/.vite,uid=1000,gid=1000 \
     --mount=type=cache,target=/app/frontend/.svelte-kit,uid=1000,gid=1000 \
     BUILD_OUTPUT_PATH=dist vp -C frontend run build

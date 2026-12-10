@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.0.0-dev.20261210.6 (2026-12-10)
+
+- Fix Pocket ID's Home Assistant Ingress login navigation: resolve the initial `/login` redirect and authentication redirects through SvelteKit's configured base path so they stay inside the Ingress iframe instead of opening the Home Assistant dashboard.
+- Fail the image build if the pinned upstream route code changes, and cover the patch's idempotence and expected routes with regression tests.
+
 ## 3.0.0-dev.20261210.5 (2026-12-10)
 
 - Repair both Pocket ID v3.12 signing schema fields (`clients.token_signing_alg` and `apis.access_token_signing_alg`) when the imported-v2 database already marks their migrations applied.

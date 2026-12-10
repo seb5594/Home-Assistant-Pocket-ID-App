@@ -216,7 +216,7 @@ def test_manifest_options_translations_arches_and_official_pngs():
     config = yaml.safe_load((APP / "config.yaml").read_text(encoding="utf-8"))
     expected = {"amd64", "aarch64", "armv7", "armhf", "i386"}
     assert config["stage"] == "experimental"
-    assert config["version"] == "3.0.0-dev.20261210.5"
+    assert config["version"] == "3.0.0-dev.20261210.6"
     assert config["image"] == "ghcr.io/seb5594/hass-pocket-id-app"
     assert not config.get("hassio_api", False)
     assert set(config["options"]) == {
@@ -272,6 +272,9 @@ def test_manifest_options_translations_arches_and_official_pngs():
     assert "ARG VITE_PLUS_IMAGE=ghcr.io/voidzero-dev/vite-plus:1.7.0" in dockerfile
     assert "ARG GO_VERSION=1.27.4" in dockerfile
     assert "EXPOSE 1411 5594 1414/udp" in dockerfile
+    assert "frontend-patches/patch-ingress-routes.cjs" in dockerfile
+    assert "src/routes/+page.ts" in dockerfile
+    assert "src/lib/utils/redirection-util.ts" in dockerfile
     assert 'INGRESS_PORT="5594"' in proxy_service
     assert "--upstream-port \"${UPSTREAM_PORT}\"" in proxy_service
     assert "TARGETARCH" in dockerfile and "TARGETVARIANT" in dockerfile
@@ -1158,6 +1161,62 @@ def test_ingress_frontend_base_patch_is_idempotent_and_fails_closed(tmp_path: Pa
     failed = subprocess.run(["node", str(patcher), str(config)], check=False,
                             capture_output=True, text=True)
     assert failed.returncode != 0
+
+
+def test_ingress_frontend_auth_redirects_stay_inside_the_configured_base(tmp_path: Path):
+    patcher = APP / "frontend-patches" / "patch-ingress-routes.cjs"
+    home_route = tmp_path / "+page.ts"
+    redirect_util = tmp_path / "redirection-util.ts"
+    home_route.write_text(
+        "import { redirect } from '@sveltejs/kit';\n"
+        "import type { PageLoad } from './$types';\n"
+        "export const load: PageLoad = async () => {\n"
+        "\treturn redirect(302, '/login');\n"
+        "};\n",
+        encoding="utf-8",
+    )
+    redirect_util.write_text(
+        "import type { AppConfig } from '#lib/types/application-configuration.type.ts';\n"
+        "export function getAuthRedirectPath(url, hash, user, appConfig) {\n"
+        "\treturn `/login?redirect=${encodeURIComponent(redirect)}`;\n"
+        "\treturn '/settings';\n"
+        "\treturn '/settings';\n"
+        "\treturn '/settings/account';\n"
+        "}\n",
+        encoding="utf-8",
+    )
+
+    command = ["node", str(patcher), str(home_route), str(redirect_util)]
+    subprocess.run(command, check=True)
+    subprocess.run(command, check=True)
+
+    home_content = home_route.read_text(encoding="utf-8")
+    redirect_content = redirect_util.read_text(encoding="utf-8")
+    assert "import { resolve } from '$app/paths';" in home_content
+    assert "redirect(302, resolve('/login'))" in home_content
+    assert "import { resolve } from '$app/paths';" in redirect_content
+    assert "`${resolve('/login')}?redirect=${encodeURIComponent(redirect)}`" in redirect_content
+    assert redirect_content.count("return resolve('/settings');") == 2
+    assert "return resolve('/settings/account');" in redirect_content
+    assert "return '/settings';" not in redirect_content
+
+    home_route.write_text(
+        "import { redirect } from '@sveltejs/kit';\n"
+        "export const load = () => redirect(303, '/welcome');\n",
+        encoding="utf-8",
+    )
+    before = home_route.read_text(encoding="utf-8")
+    failed = subprocess.run(command, check=False, capture_output=True, text=True)
+    assert failed.returncode != 0
+    assert home_route.read_text(encoding="utf-8") == before
+
+    javascript, changed = proxy.rewrite_ingress_payload(
+        b"const loginPath = '/__HA_INGRESS_PATH__/login';",
+        "application/javascript; charset=utf-8",
+        "/api/hassio_ingress/test-token",
+    )
+    assert changed
+    assert javascript == b"const loginPath = '/api/hassio_ingress/test-token/login';"
 
 
 def test_ingress_rewrite_helpers_validate_prefix_and_rebase_static_urls():
