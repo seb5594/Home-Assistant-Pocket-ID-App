@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.0.0-dev.20261210.3 (2026-12-10)
+
+- Repair the missing `apis.access_token_signing_alg` column in migrated v2 SQLite databases when the upstream migration marker already says it was applied.
+- Create and verify a recovery snapshot before the repair; keep the change transactional and verify API row counts, foreign keys, and SQLite integrity.
+
 ## 3.0.0-dev.20261210.2 (2026-12-10)
 
 - Remove the obsolete `build.yaml`; the Dockerfile now holds the build argument defaults and the upstream watcher updates its pinned source and image metadata there.

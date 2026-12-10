@@ -103,6 +103,40 @@ def make_v310_handover_database(data_dir: Path) -> Path:
     return database_path
 
 
+def make_missing_api_signing_alg_database(data_dir: Path, version: int = 20261114130000) -> Path:
+    """Model an imported v2 database where Goose marks the additive API migration applied."""
+    data_dir.mkdir(parents=True, exist_ok=True)
+    database_path = data_dir / "pocket-id.db"
+    with closing(sqlite3.connect(database_path)) as db:
+        db.executescript(f"""
+            CREATE TABLE goose_db_version (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                version_id BIGINT NOT NULL,
+                is_applied BOOLEAN NOT NULL
+            );
+            INSERT INTO goose_db_version (version_id, is_applied) VALUES (0, 1), ({version}, 1);
+            CREATE TABLE claim_mapping_policies (
+                id TEXT NOT NULL PRIMARY KEY,
+                name TEXT NOT NULL
+            );
+            CREATE TABLE apis (
+                id TEXT NOT NULL PRIMARY KEY,
+                created_at DATETIME NOT NULL,
+                updated_at DATETIME,
+                name TEXT NOT NULL,
+                audience TEXT NOT NULL UNIQUE,
+                allow_cimd_clients BOOLEAN NOT NULL DEFAULT FALSE
+            );
+            INSERT INTO apis (id, created_at, name, audience)
+                VALUES ('api-1', '2026-12-10', 'Existing API', 'https://api.example.test');
+        """)
+        db.commit()
+    (data_dir / ".migration-source.json").write_text(
+        json.dumps({"source_server_version": "v2.19.3"}), encoding="utf-8"
+    )
+    return database_path
+
+
 def tar_add_bytes(archive: tarfile.TarFile, name: str, payload: bytes, kind=tarfile.REGTYPE):
     member = tarfile.TarInfo(name)
     member.size = len(payload)
@@ -145,7 +179,7 @@ def test_manifest_options_translations_arches_and_official_pngs():
     config = yaml.safe_load((APP / "config.yaml").read_text(encoding="utf-8"))
     expected = {"amd64", "aarch64", "armv7", "armhf", "i386"}
     assert config["stage"] == "experimental"
-    assert config["version"] == "3.0.0-dev.20261210.2"
+    assert config["version"] == "3.0.0-dev.20261210.3"
     assert config["image"] == "ghcr.io/seb5594/hass-pocket-id-app"
     assert not config.get("hassio_api", False)
     assert set(config["options"]) == {
@@ -787,6 +821,88 @@ def test_v310_schema_handover_is_repaired_atomically_with_snapshot(tmp_path: Pat
 
     assert schema_repair.repair_database(data_dir, create_snapshot) is False
     assert len(snapshot_path) == 1
+
+
+def test_v2_upgrade_repairs_missing_api_signing_column_with_verified_snapshot(tmp_path: Path, monkeypatch):
+    data_dir = tmp_path / "config" / "pocket-id"
+    database_path = make_missing_api_signing_alg_database(data_dir)
+    monkeypatch.setattr(
+        schema_repair,
+        "API_SIGNING_ALG_MIGRATION_FILE",
+        APP / "rootfs" / "usr" / "local" / "share" / "pocket-id" / "migrations"
+        / "20261114125999_api_access_token_signing_alg.sqlite.sql",
+    )
+    snapshot_path: list[Path] = []
+
+    def create_snapshot(path: Path):
+        snapshot_path.append(snapshot.create_snapshot(path, "api_schema_repair_test"))
+
+    assert schema_repair.repair_database(data_dir, create_snapshot) is True
+    assert len(snapshot_path) == 1 and snapshot_path[0] is not None
+    with closing(sqlite3.connect(database_path)) as db:
+        columns = schema_repair.table_columns(db, "apis")
+        assert "access_token_signing_alg" in columns
+        api_column = next(row for row in db.execute('PRAGMA table_info("apis")')
+                          if row[1] == "access_token_signing_alg")
+        assert api_column[3] == 1 and api_column[4] == "''"
+        assert db.execute(
+            "SELECT id, name, audience, access_token_signing_alg FROM apis WHERE id='api-1'"
+        ).fetchone() == ("api-1", "Existing API", "https://api.example.test", "")
+        assert db.execute(
+            "INSERT INTO apis (id, created_at, name, audience, access_token_signing_alg) "
+            "VALUES ('built-in', '2026-12-10', 'Pocket ID', 'https://id.example.test', 'HS256')"
+        ).rowcount == 1
+        assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+    with closing(sqlite3.connect(snapshot_path[0] / "pocket-id.db")) as saved:
+        assert "access_token_signing_alg" not in schema_repair.table_columns(saved, "apis")
+        assert saved.execute("SELECT id, name FROM apis WHERE id='api-1'").fetchone() == (
+            "api-1", "Existing API"
+        )
+
+    assert schema_repair.repair_database(data_dir, create_snapshot) is False
+    assert len(snapshot_path) == 1
+
+
+def test_api_schema_repair_leaves_unapplied_or_unknown_layouts_untouched(tmp_path: Path):
+    data_dir = tmp_path / "config" / "pocket-id"
+    database_path = make_missing_api_signing_alg_database(data_dir, version=20261114125998)
+    before = database_path.read_bytes()
+    snapshots = []
+
+    assert schema_repair.repair_database(data_dir, lambda path: snapshots.append(path)) is False
+    assert snapshots == []
+    assert database_path.read_bytes() == before
+
+    with closing(sqlite3.connect(database_path)) as db:
+        db.execute("UPDATE goose_db_version SET version_id = 20261114130000 WHERE id = 2")
+        db.execute("ALTER TABLE apis DROP COLUMN allow_cimd_clients")
+        db.commit()
+    before = database_path.read_bytes()
+    with pytest.raises(schema_repair.SchemaRepairError, match="does not match the known v2-upgrade layout"):
+        schema_repair.repair_database(data_dir, lambda path: snapshots.append(path))
+    assert snapshots == []
+    assert database_path.read_bytes() == before
+
+
+def test_api_schema_repair_requires_snapshot_to_succeed_before_database_change(tmp_path: Path, monkeypatch):
+    data_dir = tmp_path / "config" / "pocket-id"
+    database_path = make_missing_api_signing_alg_database(data_dir)
+    monkeypatch.setattr(
+        schema_repair,
+        "API_SIGNING_ALG_MIGRATION_FILE",
+        APP / "rootfs" / "usr" / "local" / "share" / "pocket-id" / "migrations"
+        / "20261114125999_api_access_token_signing_alg.sqlite.sql",
+    )
+    before = database_path.read_bytes()
+
+    def fail_snapshot(_path: Path):
+        raise RuntimeError("snapshot failed")
+
+    with pytest.raises(RuntimeError, match="snapshot failed"):
+        schema_repair.repair_database(data_dir, fail_snapshot)
+    assert database_path.read_bytes() == before
+    with closing(sqlite3.connect(database_path)) as db:
+        assert "access_token_signing_alg" not in schema_repair.table_columns(db, "apis")
 
 
 def test_schema_repair_refuses_unknown_layout_without_snapshot_or_changes(tmp_path: Path, monkeypatch):

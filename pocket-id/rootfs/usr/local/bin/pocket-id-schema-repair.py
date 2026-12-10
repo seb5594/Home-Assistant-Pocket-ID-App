@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Safely repair the exact Pocket ID v3.10 -> v3.11 SQLite schema handover."""
+"""Safely repair verified Pocket ID v3 schema handovers in imported SQLite data."""
 
 import argparse
 from contextlib import closing
@@ -11,7 +11,14 @@ from pathlib import Path
 
 
 BASELINE_VERSION = 20261114130000
+API_SIGNING_ALG_MIGRATION_VERSION = 20261114125999
 MIGRATION_FILE = Path("/usr/local/share/pocket-id/migrations/20261114125995_rename_oidc_clients_to_clients.sqlite.sql")
+API_SIGNING_ALG_MIGRATION_FILE = Path(
+    "/usr/local/share/pocket-id/migrations/20261114125999_api_access_token_signing_alg.sqlite.sql"
+)
+EXPECTED_API_SIGNING_ALG_MIGRATION = (
+    "ALTER TABLE apis ADD COLUMN access_token_signing_alg TEXT NOT NULL DEFAULT '';"
+)
 OLD_TABLES = {
     "oidc_clients",
     "oidc_clients_allowed_user_groups",
@@ -138,6 +145,31 @@ def repair_candidate(db: sqlite3.Connection, data_dir: Path) -> bool:
     )
 
 
+def api_signing_alg_repair_candidate(db: sqlite3.Connection, data_dir: Path) -> bool:
+    tables = object_names(db, "table")
+    if "apis" not in tables or "goose_db_version" not in tables:
+        return False
+    if not migration_source_is_v2(data_dir):
+        return False
+
+    columns = table_columns(db, "apis")
+    if "access_token_signing_alg" in columns:
+        return False
+    if max(applied_versions(db), default=0) < API_SIGNING_ALG_MIGRATION_VERSION:
+        # The upstream migration has not been recorded as applied; let Pocket ID run it.
+        return False
+
+    # Pocket ID upgrade v3.12.0 applies this exact migration to imported v2 databases.
+    # Only repair the known migrated API layout, with the other new API column present.
+    required_columns = {"id", "created_at", "updated_at", "name", "audience", "allow_cimd_clients"}
+    if not required_columns.issubset(columns):
+        raise SchemaRepairError(
+            "The database marks Pocket ID migration 20261114125999 as applied, but its API table "
+            "does not match the known v2-upgrade layout. No database changes were made."
+        )
+    return True
+
+
 def statements_from_sql(text: str) -> list[str]:
     statements: list[str] = []
     pending = ""
@@ -191,10 +223,13 @@ def repair_database(data_dir: Path, create_snapshot=snapshot_before_repair) -> b
     if not database_path.is_file() or database_path.is_symlink():
         return False
     try:
+        api_repaired = repair_missing_api_signing_alg(data_dir, create_snapshot)
         with closing(sqlite3.connect(database_path, timeout=30)) as db:
             db.execute("PRAGMA busy_timeout=30000")
+            if api_repaired and "claim_mapping_policies" in object_names(db, "table"):
+                return True
             if not repair_candidate(db, data_dir):
-                return False
+                return api_repaired
             before_fk_errors = list(db.execute("PRAGMA foreign_key_check"))
             if before_fk_errors:
                 raise SchemaRepairError(
@@ -223,6 +258,63 @@ def repair_database(data_dir: Path, create_snapshot=snapshot_before_repair) -> b
             return True
     except (OSError, sqlite3.Error) as error:
         raise SchemaRepairError(f"Could not apply the verified compatibility migration: {error}") from error
+
+
+def repair_missing_api_signing_alg(data_dir: Path, create_snapshot=snapshot_before_repair) -> bool:
+    database_path = data_dir / "pocket-id.db"
+    if not database_path.is_file() or database_path.is_symlink():
+        return False
+    try:
+        with closing(sqlite3.connect(database_path, timeout=30)) as db:
+            db.execute("PRAGMA busy_timeout=30000")
+            if not api_signing_alg_repair_candidate(db, data_dir):
+                return False
+            before_fk_errors = list(db.execute("PRAGMA foreign_key_check"))
+            if before_fk_errors:
+                raise SchemaRepairError(
+                    "SQLite already reports foreign-key errors; refusing to alter the database"
+                )
+            before_integrity = db.execute("PRAGMA integrity_check").fetchone()
+            if not before_integrity or before_integrity[0] != "ok":
+                raise SchemaRepairError("SQLite integrity check failed before the API schema repair")
+            api_count = int(db.execute('SELECT COUNT(*) FROM "apis"').fetchone()[0])
+            statements = statements_from_sql(API_SIGNING_ALG_MIGRATION_FILE.read_text(encoding="utf-8"))
+            if statements != [EXPECTED_API_SIGNING_ALG_MIGRATION]:
+                raise SchemaRepairError("Bundled API signing algorithm migration does not match the verified SQL")
+
+        create_snapshot(data_dir)
+        log(
+            "Created a verified pre-repair snapshot; applying Pocket ID migration "
+            "20261114125999_api_access_token_signing_alg."
+        )
+
+        with closing(sqlite3.connect(database_path, timeout=30)) as db:
+            db.execute("PRAGMA busy_timeout=30000")
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                if not api_signing_alg_repair_candidate(db, data_dir):
+                    db.rollback()
+                    return False
+                for statement in statements:
+                    db.execute(statement)
+                columns = table_columns(db, "apis")
+                if "access_token_signing_alg" not in columns:
+                    raise SchemaRepairError("API signing algorithm column verification failed")
+                if int(db.execute('SELECT COUNT(*) FROM "apis"').fetchone()[0]) != api_count:
+                    raise SchemaRepairError("API row count changed unexpectedly")
+                if list(db.execute("PRAGMA foreign_key_check")):
+                    raise SchemaRepairError("Foreign-key verification failed after the API schema repair")
+                integrity = db.execute("PRAGMA integrity_check").fetchone()
+                if not integrity or integrity[0] != "ok":
+                    raise SchemaRepairError("SQLite integrity verification failed after the API schema repair")
+                db.commit()
+            except Exception:
+                db.rollback()
+                raise
+        log("Pocket ID API schema repair completed; existing API rows and SQLite integrity were verified.")
+        return True
+    except (OSError, sqlite3.Error) as error:
+        raise SchemaRepairError(f"Could not apply the verified API schema repair: {error}") from error
 
 
 def main() -> int:
