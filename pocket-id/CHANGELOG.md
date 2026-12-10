@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.0.0-dev.20261210.7 (2026-12-10)
+
+- Fix Home Assistant Ingress login responses: replace SvelteKit's build-time base placeholder in server `Location` headers with the active Supervisor ingress path.
+- Preserve and rebase encoded return paths in redirect query strings while leaving unrelated query state untouched.
+- Add regression coverage for ingress redirects with and without the placeholder.
+
 ## 3.0.0-dev.20261210.6 (2026-12-10)
 
 - Fix Pocket ID's Home Assistant Ingress login navigation: resolve the initial `/login` redirect and authentication redirects through SvelteKit's configured base path so they stay inside the Ingress iframe instead of opening the Home Assistant dashboard.

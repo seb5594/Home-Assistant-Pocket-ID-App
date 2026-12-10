@@ -216,7 +216,7 @@ def test_manifest_options_translations_arches_and_official_pngs():
     config = yaml.safe_load((APP / "config.yaml").read_text(encoding="utf-8"))
     expected = {"amd64", "aarch64", "armv7", "armhf", "i386"}
     assert config["stage"] == "experimental"
-    assert config["version"] == "3.0.0-dev.20261210.6"
+    assert config["version"] == "3.0.0-dev.20261210.7"
     assert config["image"] == "ghcr.io/seb5594/hass-pocket-id-app"
     assert not config.get("hassio_api", False)
     assert set(config["options"]) == {
@@ -1234,6 +1234,14 @@ def test_ingress_rewrite_helpers_validate_prefix_and_rebase_static_urls():
     assert proxy.prefix_root_path(prefix + "/settings", prefix) == prefix + "/settings"
     assert proxy.prefix_root_path("//other.example/path", prefix) == "//other.example/path"
     assert proxy.rewrite_location_header("/login?from=home", prefix) == prefix + "/login?from=home"
+    assert proxy.rewrite_location_header(
+        "/__HA_INGRESS_PATH__/login", prefix
+    ) == prefix + "/login"
+    assert proxy.rewrite_location_header("/__HA_INGRESS_PATH__/login", "") == "/login"
+    assert proxy.rewrite_location_header(
+        "/__HA_INGRESS_PATH__/login?redirect=%2F__HA_INGRESS_PATH__%2Fsettings",
+        prefix,
+    ) == prefix + "/login?redirect=%2Fapi%2Fhassio_ingress%2Ftest-token_123%2Fsettings"
     assert proxy.rewrite_location_header("https://id.example/login", prefix) == "https://id.example/login"
     assert proxy.rewrite_set_cookie("sid=value; Path=/; HttpOnly", prefix) == f"sid=value; Path={prefix}/; HttpOnly"
     assert proxy.allow_ingress_framing("default-src 'self'; frame-ancestors 'none';") == \

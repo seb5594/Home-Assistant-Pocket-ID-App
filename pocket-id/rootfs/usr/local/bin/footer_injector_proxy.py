@@ -21,7 +21,7 @@ import json
 import re
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 INGRESS_BASE_PLACEHOLDER = "/__HA_INGRESS_PATH__"
 INGRESS_PREFIX_RE = re.compile(r"^/api/hassio_ingress/[A-Za-z0-9_-]+/?$")
@@ -295,16 +295,28 @@ def prefix_root_path(path: str, prefix: str) -> str:
 
 
 def rewrite_location_header(value: str, prefix: str) -> str:
-    if not prefix:
-        return value
     try:
         parsed = urlsplit(value)
     except ValueError:
         return value
     if parsed.scheme or parsed.netloc:
         return value
-    path = prefix_root_path(parsed.path, prefix)
-    return parsed._replace(path=path).geturl()
+    # SvelteKit's server-side `resolve()` embeds the build-time base in the
+    # Location header. Unlike HTML/JS bodies, headers do not pass through
+    # rewrite_ingress_payload(), so replace it with the active prefix (empty
+    # for direct access) before adding any prefix to ordinary root-relative URLs.
+    path = parsed.path.replace(INGRESS_BASE_PLACEHOLDER, prefix)
+    if INGRESS_BASE_PLACEHOLDER not in parsed.path:
+        path = prefix_root_path(path, prefix)
+
+    # The login redirect can also carry a root-relative return path in its
+    # query string. Rebase encoded marker occurrences without decoding or
+    # re-encoding unrelated query parameters (for example signed state).
+    encoded_marker = quote(INGRESS_BASE_PLACEHOLDER, safe="")
+    encoded_prefix = quote(prefix, safe="")
+    query = re.sub(re.escape(encoded_marker), encoded_prefix, parsed.query, flags=re.IGNORECASE)
+    query = query.replace(INGRESS_BASE_PLACEHOLDER, prefix)
+    return parsed._replace(path=path, query=query).geturl()
 
 
 def rewrite_set_cookie(value: str, prefix: str) -> str:
