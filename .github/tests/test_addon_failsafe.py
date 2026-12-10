@@ -146,7 +146,7 @@ def test_manifest_options_translations_arches_and_official_pngs():
     build = yaml.safe_load((APP / "build.yaml").read_text(encoding="utf-8"))
     expected = {"amd64", "aarch64", "armv7", "armhf", "i386"}
     assert config["stage"] == "experimental"
-    assert config["version"] == "3.0.0-dev.20261208.4"
+    assert config["version"] == "3.0.0-dev.20261210"
     assert config["image"] == "ghcr.io/seb5594/hass-pocket-id-app"
     assert not config.get("hassio_api", False)
     assert set(config["options"]) == {
@@ -947,6 +947,13 @@ def test_ingress_rewrite_helpers_validate_prefix_and_rebase_static_urls():
     assert proxy.normalize_ingress_prefix(prefix + "/") == prefix
     with pytest.raises(ValueError, match="Invalid X-Ingress-Path"):
         proxy.normalize_ingress_prefix("//evil.example/path")
+    assert proxy.get_ingress_prefix({"X-Forwarded-Prefix": prefix}, "172.30.32.2") == prefix
+    assert proxy.get_ingress_prefix({"X-Ingress-Path": prefix}, "172.30.32.2") == prefix
+    assert proxy.get_ingress_prefix({"X-Forwarded-Prefix": prefix}, "192.168.1.10") == ""
+    with pytest.raises(ValueError, match="Conflicting"):
+        proxy.get_ingress_prefix(
+            {"X-Forwarded-Prefix": prefix, "X-Ingress-Path": prefix + "-other"}, "172.30.32.2"
+        )
     assert proxy.prefix_root_path("/settings", prefix) == prefix + "/settings"
     assert proxy.prefix_root_path(prefix + "/settings", prefix) == prefix + "/settings"
     assert proxy.prefix_root_path("//other.example/path", prefix) == "//other.example/path"
@@ -990,6 +997,9 @@ def test_ingress_proxy_serves_rebased_page_compat_script_redirects_and_scoped_co
             return
 
         def do_GET(self):
+            self.server.forwarded_prefix_headers = (
+                self.headers.get("X-Forwarded-Prefix"), self.headers.get("X-Ingress-Path")
+            )
             if self.path == "/redirect":
                 self.send_response(302)
                 self.send_header("Location", "/login")
@@ -1007,6 +1017,7 @@ def test_ingress_proxy_serves_rebased_page_compat_script_redirects_and_scoped_co
 
     upstream = ThreadingHTTPServer(("127.0.0.1", 0), UpstreamHandler)
     ingress = ThreadingHTTPServer(("127.0.0.1", 0), proxy.ProxyHandler)
+    monkeypatch.setattr(proxy, "SUPERVISOR_INGRESS_IP", "127.0.0.1")
     monkeypatch.setattr(proxy.ProxyHandler, "upstream_port", upstream.server_port)
     monkeypatch.setattr(proxy.ProxyHandler, "inject_footer", False)
     threads = [threading.Thread(target=server.serve_forever, daemon=True) for server in (upstream, ingress)]
@@ -1023,23 +1034,29 @@ def test_ingress_proxy_serves_rebased_page_compat_script_redirects_and_scoped_co
 
     try:
         prefix = "/api/hassio_ingress/test-token"
-        status, headers, body = request("/", {"X-Ingress-Path": prefix})
+        status, headers, body = request("/", {"X-Forwarded-Prefix": prefix})
         output = body.decode()
         response_headers = {name.lower(): value for name, value in headers}
         assert status == 200 and f'<base href="{prefix}/">' in output
         assert f'src="{prefix}/_app/app.js"' in output
-        assert response_headers["vary"] == "X-Ingress-Path"
+        assert upstream.forwarded_prefix_headers == (None, None)
+        assert response_headers["vary"] == "X-Forwarded-Prefix, X-Ingress-Path"
         assert response_headers["cache-control"] == "no-store"
         assert "frame-ancestors 'self'" in response_headers["content-security-policy"]
 
+        status, _, body = request("/")
+        assert status == 400 and b"did not provide its path prefix" in body
+
+        monkeypatch.setattr(proxy, "SUPERVISOR_INGRESS_IP", "127.0.0.2")
         status, headers, _ = request("/")
         response_headers = {name.lower(): value for name, value in headers}
         assert status == 200 and "frame-ancestors 'none'" in response_headers["content-security-policy"]
 
-        status, _, body = request("/ha-ingress-compat.js", {"X-Ingress-Path": prefix})
+        monkeypatch.setattr(proxy, "SUPERVISOR_INGRESS_IP", "127.0.0.1")
+        status, _, body = request("/ha-ingress-compat.js", {"X-Forwarded-Prefix": prefix})
         assert status == 200 and f'const prefix = "{prefix}";' in body.decode()
 
-        status, headers, _ = request("/redirect", {"X-Ingress-Path": prefix})
+        status, headers, _ = request("/redirect", {"X-Forwarded-Prefix": prefix})
         response_headers = {name.lower(): value for name, value in headers}
         assert status == 302 and response_headers["location"] == prefix + "/login"
         assert response_headers["set-cookie"] == f"sid=value; Path={prefix}/; HttpOnly"

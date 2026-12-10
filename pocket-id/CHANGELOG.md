@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.0.0-dev.20261210 (2026-12-10 13:02 UTC)
+
+- Fix Home Assistant 2026.12 ingress routing by recognizing the new `X-Forwarded-Prefix` header while retaining `X-Ingress-Path` compatibility.
+- Trust ingress prefixes only on connections from the Supervisor, reject missing or conflicting prefixes clearly, and strip ingress headers before forwarding to Pocket ID.
+- Vary rewritten responses on both ingress headers so paths cannot leak between ingress sessions.
+
 ## 3.0.0-dev.20261208.4 (2026-12-08 16:15 UTC)
 
 - Repair the exact SQLite schema handover produced by the Pocket ID v3.10 upgrader, which marked old OIDC table names as the v3 baseline and skipped the v3.11 rename migration.

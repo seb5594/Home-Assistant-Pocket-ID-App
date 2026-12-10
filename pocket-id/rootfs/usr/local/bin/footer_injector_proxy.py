@@ -25,6 +25,7 @@ from urllib.parse import urlsplit
 
 INGRESS_BASE_PLACEHOLDER = "/__HA_INGRESS_PATH__"
 INGRESS_PREFIX_RE = re.compile(r"^/api/hassio_ingress/[A-Za-z0-9_-]+/?$")
+SUPERVISOR_INGRESS_IP = "172.30.32.2"
 URL_ATTRIBUTE_RE = re.compile(
     r"(?P<attribute>\b(?:href|src|action|formaction|poster|data-src)\s*=\s*)"
     r"(?P<quote>[\"'])(?P<url>/[^\"']*)(?P=quote)",
@@ -270,6 +271,24 @@ def normalize_ingress_prefix(value: str | None) -> str:
     return value.rstrip("/")
 
 
+def get_ingress_prefix(headers, remote_addr: str) -> str:
+    """Read Home Assistant's ingress prefix headers only from the Supervisor."""
+    if remote_addr != SUPERVISOR_INGRESS_IP:
+        return ""
+
+    prefixes = []
+    for header in ("X-Forwarded-Prefix", "X-Ingress-Path"):
+        value = headers.get(header)
+        if value and value.strip():
+            prefixes.append((header, normalize_ingress_prefix(value)))
+
+    if not prefixes:
+        return ""
+    if len({prefix for _, prefix in prefixes}) > 1:
+        raise ValueError("Conflicting X-Forwarded-Prefix and X-Ingress-Path headers")
+    return prefixes[0][1]
+
+
 def prefix_root_path(path: str, prefix: str) -> str:
     """Add the ingress mount to same-origin root-relative URLs exactly once."""
     if not prefix or not path.startswith("/") or path.startswith("//"):
@@ -408,9 +427,11 @@ class ProxyHandler(BaseHTTPRequestHandler):
 
     def _forward(self) -> None:
         try:
-            ingress_prefix = normalize_ingress_prefix(self.headers.get("X-Ingress-Path"))
-        except ValueError:
-            body = b"Home Assistant sent an invalid X-Ingress-Path header."
+            ingress_prefix = get_ingress_prefix(self.headers, self.client_address[0])
+        except ValueError as exc:
+            print(f"[ingress-proxy] Rejected ingress prefix from {self.client_address[0]}: {exc}",
+                  file=sys.stderr, flush=True)
+            body = b"Home Assistant sent an invalid or conflicting ingress path header."
             self.send_response(400)
             self.send_header("Content-Type", "text/plain; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
@@ -420,6 +441,19 @@ class ProxyHandler(BaseHTTPRequestHandler):
             return
 
         request_path = urlsplit(self.path).path
+        if (self.client_address[0] == SUPERVISOR_INGRESS_IP and not ingress_prefix
+                and request_path != "/healthz"):
+            print("[ingress-proxy] Supervisor request is missing X-Forwarded-Prefix and X-Ingress-Path.",
+                  file=sys.stderr, flush=True)
+            body = b"Home Assistant ingress did not provide its path prefix."
+            self.send_response(400)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            if self.command != "HEAD":
+                self.wfile.write(body)
+            return
+
         if request_path == "/ha-ingress-compat.js" and self.command in {"GET", "HEAD"}:
             body = make_ingress_compat_script(ingress_prefix)
             self.send_response(200)
@@ -437,7 +471,10 @@ class ProxyHandler(BaseHTTPRequestHandler):
         forward_headers = {}
         for k, v in self.headers.items():
             kl = k.lower()
-            if kl in ("host", "connection", "keep-alive", "transfer-encoding"):
+            if kl in (
+                "host", "connection", "keep-alive", "transfer-encoding",
+                "x-forwarded-prefix", "x-ingress-path",
+            ):
                 continue
             if kl in ("if-none-match", "if-modified-since", "range"):
                 continue
@@ -538,12 +575,16 @@ class ProxyHandler(BaseHTTPRequestHandler):
                 hv = rewrite_set_cookie(hv, ingress_prefix)
             elif kl == "vary":
                 vary_header_sent = True
-                if ingress_prefix and "x-ingress-path" not in hv.lower():
-                    hv += ", X-Ingress-Path"
+                if ingress_prefix:
+                    vary = {item.strip().lower() for item in hv.split(",")}
+                    for header in ("X-Forwarded-Prefix", "X-Ingress-Path"):
+                        if header.lower() not in vary:
+                            hv += f", {header}"
+                            vary.add(header.lower())
             self.send_header(hk, hv)
 
         if ingress_prefix and not vary_header_sent:
-            self.send_header("Vary", "X-Ingress-Path")
+            self.send_header("Vary", "X-Forwarded-Prefix, X-Ingress-Path")
         if payload_rewritten:
             self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(resp_body)))
