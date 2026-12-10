@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.0.0-dev.20261210.8 (2026-12-10)
+
+- Temporarily disable Home Assistant Ingress while the Pocket ID web UI is being repaired.
+- Add a direct WebUI link on port 5594; the host port remains unassigned by default and can be set in the app network settings.
+
 ## 3.0.0-dev.20261210.7 (2026-12-10)
 
 - Fix Home Assistant Ingress login responses: replace SvelteKit's build-time base placeholder in server `Location` headers with the active Supervisor ingress path.

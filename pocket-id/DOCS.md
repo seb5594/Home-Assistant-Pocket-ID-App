@@ -22,7 +22,7 @@ The Supervisor app configuration mount is available inside the container at `/co
 
 The default database setting points to a directory, not a database filename. Pocket ID creates `pocket-id.db` and `francis.db` inside it. Cache files default to `/run/pocket-id/cache` and are disposable.
 
-Home Assistant ingress and optional direct HTTP access use the proxy on container port 5594. The app deliberately leaves `ingress_entry` unset so the Supervisor uses its canonical root URL; setting it to `/` duplicates the trailing slash already present in the generated ingress URL. No host port is published by default. If direct host access is needed, map container port `5594/tcp` to a free host port in the app network settings. The proxy forwards to Pocket ID's private listener on container port 1411. The optional Francis cluster listener uses `1414/udp`; it is also unpublished by default and can independently use host port 5594/UDP if needed.
+Home Assistant Ingress is temporarily disabled while the Pocket ID web UI is being repaired. Use the direct WebUI link on port 5594; no host port is published by default, so map container port `5594/tcp` to a free host port in the app network settings. The proxy forwards to Pocket ID's private listener on container port 1411. The optional Francis cluster listener uses `1414/udp`; it is also unpublished by default and can independently use a host port if needed.
 
 For imported v2 SQLite databases, the startup schema-repair step also checks the v3.12 migrations for `clients.token_signing_alg` and `apis.access_token_signing_alg`. It only adds a missing field when the v2 migration marker already records that migration as applied, and creates a verified snapshot before making the change.
 

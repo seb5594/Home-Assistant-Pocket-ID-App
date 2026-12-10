@@ -1,5 +1,5 @@
 name: Pocket ID (Experimental v3)
-version: 3.0.0-dev.20261210.7
+version: 3.0.0-dev.20261210.8
 slug: pocket-id
 description: Experimental Pocket ID development build with rootless execution, complete
   upstream environment configuration, and a non-destructive Supervisor backup importer
@@ -17,8 +17,8 @@ homeassistant: 2026.12.0
 startup: services
 boot: auto
 init: false
-ingress: true
-ingress_port: 5594
+ingress: false
+webui: http://[HOST]:[PORT:5594]
 panel_icon: mdi:key-chain-variant
 panel_title: Pocket ID
 watchdog: http://[HOST]:[PORT:5594]/healthz
@@ -26,7 +26,7 @@ ports:
   5594/tcp: null
   1414/udp: null
 ports_description:
-  5594/tcp: Pocket ID web UI and OIDC/OAuth2 reverse proxy (optional host port; container
+  5594/tcp: Pocket ID web UI and OIDC/OAuth2 web proxy (optional host port; container
     port 5594)
   1414/udp: Embedded Francis runtime cluster port (optional)
 map:
