@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.0.0-dev.20261210.1 (2026-12-10 14:34 UTC)
+
+- Fix the upstream watcher checkout for the private `hass-workflows` repository by passing `ORCHESTRATION_PAT`.
+- Accept valid `X-Forwarded-Prefix` and legacy `X-Ingress-Path` headers independent of the ingress peer address, and log root-request prefix detection without exposing its token.
+- Pin all architectures to `ghcr.io/seb5594/home-assistant-base:3.25-2026.11.1`.
+- Keep SHA pins only for Pocket ID upstream; use version tags for Go and Vite Plus.
+
 ## 3.0.0-dev.20261210 (2026-12-10 13:02 UTC)
 
 - Fix Home Assistant 2026.12 ingress routing by recognizing the new `X-Forwarded-Prefix` header while retaining `X-Ingress-Path` compatibility.

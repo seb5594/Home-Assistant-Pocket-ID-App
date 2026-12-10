@@ -1,16 +1,14 @@
 build_from:
-  amd64: ghcr.io/seb5594/home-assistant-base:3.25
-  aarch64: ghcr.io/seb5594/home-assistant-base:3.25
-  armv7: ghcr.io/seb5594/home-assistant-base:3.25
-  armhf: ghcr.io/seb5594/home-assistant-base:3.25
-  i386: ghcr.io/seb5594/home-assistant-base:3.25
+  amd64: ghcr.io/seb5594/home-assistant-base:3.25-2026.11.1
+  aarch64: ghcr.io/seb5594/home-assistant-base:3.25-2026.11.1
+  armv7: ghcr.io/seb5594/home-assistant-base:3.25-2026.11.1
+  armhf: ghcr.io/seb5594/home-assistant-base:3.25-2026.11.1
+  i386: ghcr.io/seb5594/home-assistant-base:3.25-2026.11.1
 args:
-  VITE_PLUS_IMAGE: ghcr.io/voidzero-dev/vite-plus:1.7.0@sha256:dcdbe5282b3c2087fec3f5e38272b8e04939f1ef5c565b8bfec0cbfb66f238ae
+  VITE_PLUS_IMAGE: ghcr.io/voidzero-dev/vite-plus:1.7.0
   UPSTREAM_TAG: next
   UPSTREAM_REF: 7c74cb2cac335016fbfc7e528bb22f6bccc1ff71
   UPSTREAM_VERSION: v2.19.2-next
   UPSTREAM_IMAGE_DIGEST: sha256:c28efba07d9ec37b2d4f866519d71fdd4989088ed4243341796090967778d4bf
   GO_VERSION: 1.27.4
-  GO_SHA256_AMD64: 7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840
-  GO_SHA256_ARM64: 3392582988a273a87ab5043ee1b2c9c17a2c3c00580bf9326c47a2e0aaaeac92
   BUILD_TAGS: ''

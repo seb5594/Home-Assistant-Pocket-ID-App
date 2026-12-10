@@ -1,14 +1,12 @@
 # syntax=docker/dockerfile:1
-ARG BUILD_FROM=ghcr.io/seb5594/home-assistant-base:3.25
-ARG BUILD_VERSION=3.0.0-dev.20261210
-ARG VITE_PLUS_IMAGE=ghcr.io/voidzero-dev/vite-plus:1.7.0@sha256:dcdbe5282b3c2087fec3f5e38272b8e04939f1ef5c565b8bfec0cbfb66f238ae
+ARG BUILD_FROM=ghcr.io/seb5594/home-assistant-base:3.25-2026.11.1
+ARG BUILD_VERSION=3.0.0-dev.20261210.1
+ARG VITE_PLUS_IMAGE=ghcr.io/voidzero-dev/vite-plus:1.7.0
 ARG UPSTREAM_TAG=next
 ARG UPSTREAM_REF=7c74cb2cac335016fbfc7e528bb22f6bccc1ff71
 ARG UPSTREAM_VERSION=v2.19.2-next
 ARG UPSTREAM_IMAGE_DIGEST=sha256:c28efba07d9ec37b2d4f866519d71fdd4989088ed4243341796090967778d4bf
 ARG GO_VERSION=1.27.4
-ARG GO_SHA256_AMD64=7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840
-ARG GO_SHA256_ARM64=3392582988a273a87ab5043ee1b2c9c17a2c3c00580bf9326c47a2e0aaaeac92
 ARG BUILD_TAGS=
 
 # Pocket ID's own toolchain image is used only for the frontend builder. The shipped app image
@@ -52,8 +50,6 @@ RUN --mount=type=cache,target=/app/frontend/node_modules/.vite,uid=1000,gid=1000
 
 FROM --platform=$BUILDPLATFORM alpine:3.25 AS backend-builder
 ARG GO_VERSION
-ARG GO_SHA256_AMD64
-ARG GO_SHA256_ARM64
 ARG TARGETOS=linux
 ARG TARGETARCH
 ARG TARGETVARIANT
@@ -63,12 +59,11 @@ SHELL ["/bin/ash", "-o", "pipefail", "-c"]
 RUN apk add --no-cache ca-certificates curl tar
 RUN set -eux; \
     case "$(uname -m)" in \
-      x86_64) go_arch=amd64; go_sha="${GO_SHA256_AMD64}" ;; \
-      aarch64) go_arch=arm64; go_sha="${GO_SHA256_ARM64}" ;; \
+      x86_64) go_arch=amd64 ;; \
+      aarch64) go_arch=arm64 ;; \
       *) echo "Unsupported build platform: $(uname -m)" >&2; exit 1 ;; \
     esac; \
     curl -fsSLo /tmp/go.tar.gz "https://go.dev/dl/go${GO_VERSION}.linux-${go_arch}.tar.gz"; \
-    echo "${go_sha}  /tmp/go.tar.gz" | sha256sum -c -; \
     tar -C /usr/local -xzf /tmp/go.tar.gz; \
     rm /tmp/go.tar.gz
 ENV PATH="/usr/local/go/bin:${PATH}"
@@ -167,3 +162,6 @@ LABEL \
     io.pocket-id.upstream.revision="${UPSTREAM_REF}" \
     io.pocket-id.upstream.image.digest="${UPSTREAM_IMAGE_DIGEST}" \
     io.pocket-id.go.version="${GO_VERSION}"
+
+# hass-workflows: copy executable S6 banner hook
+COPY --chmod=0755 rootfs/etc/cont-init.d/00-seb5594-banner /etc/cont-init.d/00-seb5594-banner

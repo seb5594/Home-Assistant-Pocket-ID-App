@@ -39,6 +39,7 @@ jobs:
           repository: seb5594/hass-workflows
           ref: main
           path: .engine
+          token: ${{ secrets.ORCHESTRATION_PAT || github.token }}
           persist-credentials: false
 
       - name: Set up Python

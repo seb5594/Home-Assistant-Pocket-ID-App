@@ -25,7 +25,6 @@ from urllib.parse import urlsplit
 
 INGRESS_BASE_PLACEHOLDER = "/__HA_INGRESS_PATH__"
 INGRESS_PREFIX_RE = re.compile(r"^/api/hassio_ingress/[A-Za-z0-9_-]+/?$")
-SUPERVISOR_INGRESS_IP = "172.30.32.2"
 URL_ATTRIBUTE_RE = re.compile(
     r"(?P<attribute>\b(?:href|src|action|formaction|poster|data-src)\s*=\s*)"
     r"(?P<quote>[\"'])(?P<url>/[^\"']*)(?P=quote)",
@@ -261,26 +260,23 @@ def inject_footer_into_html(html_bytes: bytes, charset: str = "utf-8") -> bytes:
     return text.encode("utf-8")
 
 
-def normalize_ingress_prefix(value: str | None) -> str:
+def normalize_ingress_prefix(value: str | None, header_name: str = "X-Ingress-Path") -> str:
     """Accept only Supervisor's token-scoped ingress path, without query or fragment."""
     value = (value or "").strip()
     if not value:
         return ""
     if not INGRESS_PREFIX_RE.fullmatch(value):
-        raise ValueError("Invalid X-Ingress-Path header")
+        raise ValueError(f"Invalid {header_name} header")
     return value.rstrip("/")
 
 
-def get_ingress_prefix(headers, remote_addr: str) -> str:
-    """Read Home Assistant's ingress prefix headers only from the Supervisor."""
-    if remote_addr != SUPERVISOR_INGRESS_IP:
-        return ""
-
+def get_ingress_prefix(headers) -> str:
+    """Read either Home Assistant prefix header and validate the token-scoped path."""
     prefixes = []
     for header in ("X-Forwarded-Prefix", "X-Ingress-Path"):
         value = headers.get(header)
         if value and value.strip():
-            prefixes.append((header, normalize_ingress_prefix(value)))
+            prefixes.append((header, normalize_ingress_prefix(value, header)))
 
     if not prefixes:
         return ""
@@ -427,7 +423,7 @@ class ProxyHandler(BaseHTTPRequestHandler):
 
     def _forward(self) -> None:
         try:
-            ingress_prefix = get_ingress_prefix(self.headers, self.client_address[0])
+            ingress_prefix = get_ingress_prefix(self.headers)
         except ValueError as exc:
             print(f"[ingress-proxy] Rejected ingress prefix from {self.client_address[0]}: {exc}",
                   file=sys.stderr, flush=True)
@@ -441,18 +437,15 @@ class ProxyHandler(BaseHTTPRequestHandler):
             return
 
         request_path = urlsplit(self.path).path
-        if (self.client_address[0] == SUPERVISOR_INGRESS_IP and not ingress_prefix
-                and request_path != "/healthz"):
-            print("[ingress-proxy] Supervisor request is missing X-Forwarded-Prefix and X-Ingress-Path.",
+        if request_path == "/":
+            present_headers = [
+                name for name in ("X-Forwarded-Prefix", "X-Ingress-Path")
+                if self.headers.get(name)
+            ]
+            header_summary = ",".join(present_headers) if present_headers else "none"
+            mode = "subpath rewriting enabled" if ingress_prefix else "direct-root mode; no prefix received"
+            print(f"[ingress-proxy] Root request from {self.client_address[0]}: {mode}; headers={header_summary}.",
                   file=sys.stderr, flush=True)
-            body = b"Home Assistant ingress did not provide its path prefix."
-            self.send_response(400)
-            self.send_header("Content-Type", "text/plain; charset=utf-8")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            if self.command != "HEAD":
-                self.wfile.write(body)
-            return
 
         if request_path == "/ha-ingress-compat.js" and self.command in {"GET", "HEAD"}:
             body = make_ingress_compat_script(ingress_prefix)
