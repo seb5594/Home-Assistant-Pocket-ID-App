@@ -1,5 +1,33 @@
 # Changelog
 
+## 3.0.0-dev.20261211 (2026-12-11 18:09 UTC)
+
+- Upstream image: ghcr.io/pocket-id/pocket-id:v3 (3.0.0)
+- Image digest: sha256:1245337d448f53626d7dad60babd8971360ffc1feef7950a49664b6ba69d7002
+- Source: [f7e174fd5287](https://github.com/pocket-id/pocket-id/commit/f7e174fd528762cca9b3c0d0ff0014a170467d1d)
+
+### Upstream commits
+- [97753bf](https://github.com/pocket-id/pocket-id/commit/97753bf1421e7aee7f71d87a1b4f96c8e4cc8116) chore: stop tracking the sign-in again preview page (@stonith404)
+- [9ad7d00](https://github.com/pocket-id/pocket-id/commit/9ad7d000a18c1d3ff7b82b3c8bac74b18e5f7c53) fix: run the upgrade tool from the cache folder so it works when /tmp is noexec (@stonith404)
+- [d1b61ac](https://github.com/pocket-id/pocket-id/commit/d1b61acdef95d64e48d3daa89950534d9a0d425c) refactor: list groups before admin privileges when adding a user (@stonith404)
+- [827afbc](https://github.com/pocket-id/pocket-id/commit/827afbcb4f2dea43782fc07f35909f81607f730f) feat: add MCP tools for custom scopes (@stonith404)
+- [152ab88](https://github.com/pocket-id/pocket-id/commit/152ab883365de798f3cd1f2276dcda2d3aee01cb) feat: describe every signup option (@stonith404)
+- [c56f539](https://github.com/pocket-id/pocket-id/commit/c56f53979fc5abe20e4c0061f1ebbfbc35cb8f96) refactor: drop the default groups helper text (@stonith404)
+- [026d356](https://github.com/pocket-id/pocket-id/commit/026d356edd79d21ff7adbeab87ce0f7316f3c3e3) feat: return the member count of a client's and a user's groups (@stonith404)
+- [7345bbe](https://github.com/pocket-id/pocket-id/commit/7345bbe50000bd017f5c8509bd1a61b0a3c7fef5) feat: list a client's allowed groups like a user's groups (@stonith404)
+- [c803e18](https://github.com/pocket-id/pocket-id/commit/c803e188e0bc33d84d6f1330bb7ecbd7b9e2d3f9) docs: open forms in sheets and pickers in dialogs (@stonith404)
+- [55f53df](https://github.com/pocket-id/pocket-id/commit/55f53df57a72d2b91ae55c6da4ca1a3b53f5799c) feat: restyle toasts as surface cards (@stonith404)
+- [4f44b47](https://github.com/pocket-id/pocket-id/commit/4f44b47ed403204953f55a7bc59641e527df3d5a) feat: add an appearance option to turn off animations (@stonith404)
+- [045f266](https://github.com/pocket-id/pocket-id/commit/045f266249931fa5bc31054b997d748c6b12eb1d) fix: merge custom claims with the same key from several groups (@stonith404)
+- [fcebcb4](https://github.com/pocket-id/pocket-id/commit/fcebcb4659b985042236b2e95431800759980d9b) fix: load a user's details again after the group member counts change (@stonith404)
+- [af6d15c](https://github.com/pocket-id/pocket-id/commit/af6d15c3e732330d21c0f43f7e4959202943b397) test: wait for audit log entries to settle on the shared Postgres server (@stonith404)
+- [f9db38d](https://github.com/pocket-id/pocket-id/commit/f9db38dcff84777d5928e9a205a4c2a2a1532672) test: find the group removal toast by its text in the SCIM spec (@stonith404)
+- [f092e6f](https://github.com/pocket-id/pocket-id/commit/f092e6f4d648736a368f4c7855540a308f272b17) fix: send the login code redirect to same-origin pages outside the app (@stonith404)
+- [9bc635e](https://github.com/pocket-id/pocket-id/commit/9bc635e64ae4e64fa9a4b1084b22ac4045577d27) chore(translations): update translations via Crowdin (@pocket-id-bot[bot])
+- [f7e174f](https://github.com/pocket-id/pocket-id/commit/f7e174fd528762cca9b3c0d0ff0014a170467d1d) release: 3.0.0 (@pocket-id-bot[bot])
+
+Migration and upgrade safeguards are maintained by this Home Assistant app.
+
 ## 3.0.0-dev.20261210.8 (2026-12-10)
 
 - Temporarily disable Home Assistant Ingress while the Pocket ID web UI is being repaired.
