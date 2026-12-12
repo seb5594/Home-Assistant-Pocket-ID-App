@@ -1,6 +1,6 @@
 <!-- header:begin (generated from project metadata) -->
 <h1 align="center">
-  <img src="https://raw.githubusercontent.com/seb5594/Home-Assistant-Pocket-ID-App/dev/pocket-id/logo.png" alt="Pocket ID (v3.0.0)" width="160" height="160">
+  <img src="https://raw.githubusercontent.com/seb5594/Home-Assistant-Pocket-ID-App/main/pocket-id/logo.png" alt="Pocket ID (v3.0.0)" width="160" height="160">
   <br>
   Pocket ID (v3.0.0)
 </h1>
@@ -8,14 +8,13 @@
 <p align="center">
   <a href="https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fseb5594%2FHome-Assistant-Pocket-ID-App"><img src="https://img.shields.io/static/v1?label=Home%20Assistant&amp;message=Add%20app%20repository&amp;color=18BCF2&amp;logo=homeassistant&amp;logoColor=white&amp;style=for-the-badge" alt="Home Assistant" height="28"></a>
   <img src="https://img.shields.io/static/v1?label=home%20assistant&amp;message=%E2%89%A5%202026.12.0&amp;color=1877A5&amp;style=for-the-badge" alt="home assistant" height="28"><br>
-  <a href="https://github.com/seb5594/Home-Assistant-Pocket-ID-App/releases/tag/v3.0.0-20261211"><img src="https://img.shields.io/static/v1?label=app%20version&amp;message=v3.0.0-20261211&amp;color=1877A5&amp;style=for-the-badge" alt="app version" height="28"></a>
-  <img src="https://img.shields.io/static/v1?label=image%20pulls&amp;message=284&amp;color=1877A5&amp;style=for-the-badge" alt="image pulls" height="28"><br>
+  <a href="https://github.com/seb5594/Home-Assistant-Pocket-ID-App/releases/tag/v3.0.0-20261211"><img src="https://img.shields.io/static/v1?label=app%20version&amp;message=3.0.0-20261211&amp;color=1877A5&amp;style=for-the-badge" alt="app version" height="28"></a>
+  <img src="https://img.shields.io/static/v1?label=image%20pulls&amp;message=343&amp;color=1877A5&amp;style=for-the-badge" alt="image pulls" height="28"><br>
   <img src="https://img.shields.io/static/v1?label=stage&amp;message=stable&amp;color=2F855A&amp;style=flat" alt="stage" height="20">
-  <img src="https://img.shields.io/static/v1?label=ingress&amp;message=temporarily%20disabled&amp;color=718096&amp;style=flat" alt="ingress temporarily disabled" height="20">
-  <img src="https://img.shields.io/static/v1?label=arch%20%26%20size&amp;message=amd64%2097.7%20%C2%B7%20aarch64%2093.7%20%C2%B7%20armv7%2092.0%20%C2%B7%20armhf%2093.4%20%C2%B7%20i386%2095.8%20MiB&amp;color=157F71&amp;style=flat" alt="arch &amp; size" height="20">
+  <img src="https://img.shields.io/static/v1?label=arch%20%26%20size&amp;message=amd64%2097.8%20%C2%B7%20aarch64%2093.8%20%C2%B7%20armv7%2092.1%20%C2%B7%20armhf%2093.5%20%C2%B7%20i386%2095.9%20MiB&amp;color=157F71&amp;style=flat" alt="arch &amp; size" height="20">
   <a href="https://github.com/seb5594/home-assistant-base-multi-arch"><img src="https://img.shields.io/static/v1?label=base%20image&amp;message=3.25-2026.11.1&amp;color=1877A5&amp;style=flat" alt="base image" height="20"></a>
   <img src="https://img.shields.io/static/v1?label=mounts&amp;message=addon_config%20%28rw%29%20%C2%B7%20backup%20%C2%B7%20ssl&amp;color=B45309&amp;style=flat" alt="mounts" height="20"><br>
-  <a href="https://github.com/seb5594/Home-Assistant-Pocket-ID-App/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/seb5594/Home-Assistant-Pocket-ID-App/ci.yml?branch=dev&amp;label=checks&amp;style=flat" alt="checks" height="20"></a>
+  <a href="https://github.com/seb5594/Home-Assistant-Pocket-ID-App/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/seb5594/Home-Assistant-Pocket-ID-App/ci.yml?branch=main&amp;label=checks&amp;style=flat" alt="checks" height="20"></a>
   <a href="https://github.com/seb5594/Home-Assistant-Apps/issues"><img src="https://img.shields.io/github/issues/seb5594/Home-Assistant-Pocket-ID-App?label=issues&amp;style=flat" alt="issues" height="20"></a><br>
   <a href="https://paypal.me/seb5594"><img src="https://img.shields.io/static/v1?label=Support&amp;message=PayPal&amp;color=0070BA&amp;logo=paypal&amp;logoColor=white&amp;style=for-the-badge" alt="PayPal" height="24"></a>
   <a href="https://buymeacoffee.com/seb5594"><img src="https://raw.githubusercontent.com/seb5594/Home-Assistant-Apps/473dc258f963096745aac327df54950eb9b59066/.github/assets/support-beer.svg" alt="Buy me a beer" height="24"></a><br>
