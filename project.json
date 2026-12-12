@@ -1,13 +1,12 @@
 {
   "name": "pocket-id",
-  "display_name": "Pocket ID (v3 / Next)",
+  "display_name": "Pocket ID (v3.0.0)",
   "repository": "seb5594/Home-Assistant-Pocket-ID-App",
   "upstream_repo": "pocket-id/pocket-id",
   "upstream_branch": "main",
   "upstream_image": "ghcr.io/pocket-id/pocket-id:v3",
   "major_version": "3",
-  "stage": "experimental",
-  "experimental_branch": "dev",
+  "stage": "stable",
   "base_image": "ghcr.io/seb5594/home-assistant-base:3.25-2026.11.1",
   "apk_version_policy": "repository",
   "architectures": [
@@ -25,10 +24,10 @@
     "i386": "ghcr.io/seb5594/home-assistant-base:3.25-2026.11.1"
   },
   "toolchains": {
-    "go": "1.27.4",
+    "go": "1.27.5",
     "node": "24.23.0",
     "pnpm": "11.28.3",
-    "vite_plus": "1.7.0"
+    "vite_plus": "1.10.0"
   },
   "runtime_dependencies": {
     "securetar": "2026.10.0"

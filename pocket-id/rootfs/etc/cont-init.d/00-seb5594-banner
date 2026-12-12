@@ -2,7 +2,7 @@
 # One-shot S6 initialization hook managed by hass-workflows.
 set -e
 # Shared Home Assistant app startup banner. Keep this POSIX shell and dependency free.
-APP_NAME='Pocket ID (Experimental v3)'
+APP_NAME='Pocket ID (v3.0.0)'
 printf '%s\n' \
   '  +-------------------+' \
   '  |      seb5594      |' \

@@ -16,7 +16,10 @@ try:
 except ImportError:
     requests = None
 
-VERSION_PATTERN = re.compile(r"^(\d+)\.(\d+)\.(\d+)-dev\.(\d{8})(?:\.(\d+))?$")
+VERSION_PATTERN = re.compile(
+    r"^(?P<major>\d+)\.(?P<minor>\d+)\.(?P<patch>\d+)-"
+    r"(?:(?P<channel>dev)\.)?(?P<date>\d{8})(?:\.(?P<build>\d+))?$"
+)
 SHA_PATTERN = re.compile(r"^[0-9a-f]{40}$")
 MANIFEST_ACCEPT = ", ".join((
     "application/vnd.oci.image.index.v1+json",
@@ -34,11 +37,16 @@ def berlin_date(now: dt.datetime | None = None) -> dt.date:
 
 def compute_next_version(current_version: str, today: dt.date | None = None, major: str = "3") -> str:
     today = today or berlin_date()
-    base = f"{major}.0.0-dev.{today:%Y%m%d}"
+    base = f"{major}.0.0-{today:%Y%m%d}"
     match = VERSION_PATTERN.fullmatch(current_version.strip())
-    if not match or match.group(1) != major or match.group(4) != today.strftime("%Y%m%d"):
+    if not match or match.group("major") != major or match.group("date") != today.strftime("%Y%m%d"):
         return base
-    return f"{base}.{int(match.group(5) or '0') + 1}"
+    build = match.group("build")
+    # Migrate the former development spelling without creating a needless
+    # second build. Existing .N suffixes remain stable across the migration.
+    if match.group("channel") == "dev":
+        return base if build is None else f"{base}.{build}"
+    return f"{base}.{int(build or '0') + 1}"
 
 
 def format_changelog_entry(version: str, commits: list[dict[str, Any]], image_digest: str,
@@ -153,8 +161,15 @@ def fetch_image_info(image_ref: str) -> dict[str, str]:
     major = version_match.group(1) if version_match else ""
     if not digest.startswith("sha256:") or not SHA_PATTERN.fullmatch(source_ref):
         raise RuntimeError(f"Image {image_ref} lacks a usable OCI digest/source revision label")
+    image_tag = image_ref.rsplit(":", 1)[1]
+    version_tag = version.removeprefix("v")
+    source_tag = (
+        f"v{version_tag}"
+        if re.fullmatch(r"\d+\.\d+\.\d+", version_tag)
+        else image_tag
+    )
     return {"image": image_ref, "digest": digest, "version": version,
-            "revision": source_ref.lower(), "major": major}
+            "revision": source_ref.lower(), "major": major, "source_tag": source_tag}
 
 
 def select_upstream_image(preferred_image: str) -> dict[str, str]:
@@ -239,10 +254,7 @@ def prepare_update(config_path: Path, changelog_path: Path, state_path: Path,
         dockerfile_text = dockerfile.read_text(encoding="utf-8")
         expected_args = {
             "BUILD_VERSION": current_version,
-            "UPSTREAM_TAG": image_info["image"].rsplit(":", 1)[1],
-            "UPSTREAM_REF": image_info["revision"],
-            "UPSTREAM_VERSION": image_info["version"],
-            "UPSTREAM_IMAGE_DIGEST": image_info["digest"],
+            "UPSTREAM_TAG": image_info.get("source_tag") or image_info["image"].rsplit(":", 1)[1],
         }
         repaired = False
         for name, value in expected_args.items():
@@ -269,20 +281,13 @@ def prepare_update(config_path: Path, changelog_path: Path, state_path: Path,
     commits = upstream_commits(upstream_repo, state.get("last_commit_sha", ""), image_info["revision"], token)
     entry = format_changelog_entry(new_version, commits, image_info["digest"], image_info["image"],
                                    image_info["version"], image_info["revision"], upstream_repo)
-    if new_version != current_version:
-        config["version"] = new_version
-        config_path.write_text(yaml.safe_dump(config, sort_keys=False, allow_unicode=True), encoding="utf-8")
-
     dockerfile = config_path.parent / "Dockerfile"
     replace_docker_arg(dockerfile, "BUILD_VERSION", new_version)
-    docker_args = {
-        "UPSTREAM_TAG": image_info["image"].rsplit(":", 1)[1],
-        "UPSTREAM_REF": image_info["revision"],
-        "UPSTREAM_VERSION": image_info["version"],
-        "UPSTREAM_IMAGE_DIGEST": image_info["digest"],
-    }
-    for name, value in docker_args.items():
-        replace_docker_arg(dockerfile, name, value)
+    source_tag = image_info.get("source_tag") or image_info["image"].rsplit(":", 1)[1]
+    replace_docker_arg(dockerfile, "UPSTREAM_TAG", source_tag)
+    config["version"] = new_version
+    config["name"] = f"Pocket ID ({source_tag})"
+    config_path.write_text(yaml.safe_dump(config, sort_keys=False, allow_unicode=True), encoding="utf-8")
     prepend_changelog(changelog_path, entry)
     state.update({"upstream_repo": upstream_repo, "upstream_image": image_info["image"],
                   "last_commit_sha": image_info["revision"], "last_image_digest": image_info["digest"],

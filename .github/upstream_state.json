@@ -5,7 +5,7 @@
   "upstream_image": "ghcr.io/pocket-id/pocket-id:v3",
   "last_commit_sha": "f7e174fd528762cca9b3c0d0ff0014a170467d1d",
   "last_image_digest": "sha256:1245337d448f53626d7dad60babd8971360ffc1feef7950a49664b6ba69d7002",
-  "last_upstream_version": "3.0.0",
-  "last_version": "3.0.0-dev.20261211",
-  "last_updated": "2026-12-11T18:09:28.170179+00:00"
+  "last_upstream_version": "v3.0.0",
+  "last_version": "3.0.0-20261211",
+  "last_updated": "2026-12-11T21:00:00+00:00"
 }

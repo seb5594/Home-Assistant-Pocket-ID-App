@@ -1,25 +1,27 @@
 # syntax=docker/dockerfile:1
+# Renovate-managed build inputs.
+# renovate: datasource=docker depName=ghcr.io/seb5594/home-assistant-base
 ARG BUILD_FROM=ghcr.io/seb5594/home-assistant-base:3.25-2026.11.1
-ARG BUILD_VERSION=3.0.0-dev.20261211
-ARG VITE_PLUS_IMAGE=ghcr.io/voidzero-dev/vite-plus:1.7.0
-ARG UPSTREAM_TAG=v3
-ARG UPSTREAM_REF=f7e174fd528762cca9b3c0d0ff0014a170467d1d
-ARG UPSTREAM_VERSION=3.0.0
-ARG UPSTREAM_IMAGE_DIGEST=sha256:1245337d448f53626d7dad60babd8971360ffc1feef7950a49664b6ba69d7002
-ARG GO_VERSION=1.27.4
+# renovate: datasource=docker depName=ghcr.io/voidzero-dev/vite-plus
+ARG VITE_PLUS_IMAGE=ghcr.io/voidzero-dev/vite-plus:1.10.0
+# renovate: datasource=golang-version depName=golang
+ARG GO_VERSION=1.27.5
+
+# Release metadata is updated by the upstream watcher and hass-workflows.
+ARG BUILD_VERSION=3.0.0-20261211
+ARG UPSTREAM_TAG=v3.0.0
 ARG BUILD_TAGS=
 
-# Pocket ID's own toolchain image is used only for the frontend builder. The shipped app image
-# remains based on the user's Alpine Home Assistant base image below.
+# Upstream source is selected by its immutable release tag. The watcher keeps
+# the source commit in its state file for change detection and changelog links.
 FROM --platform=$BUILDPLATFORM alpine:3.25 AS upstream-source
-ARG UPSTREAM_REF
+ARG UPSTREAM_TAG
 SHELL ["/bin/ash", "-o", "pipefail", "-c"]
 RUN apk add --no-cache ca-certificates git \
     && git init /src \
     && git -C /src remote add origin https://github.com/pocket-id/pocket-id.git \
-    && git -C /src fetch --depth 1 origin "${UPSTREAM_REF}" \
-    && git -C /src checkout --detach FETCH_HEAD \
-    && test "$(git -C /src rev-parse HEAD)" = "${UPSTREAM_REF}" \
+    && git -C /src fetch --depth 1 origin "refs/tags/${UPSTREAM_TAG}:refs/tags/${UPSTREAM_TAG}" \
+    && git -C /src checkout --detach "refs/tags/${UPSTREAM_TAG}" \
     && mkdir -p /src-export \
     && git -C /src archive HEAD | tar -x -C /src-export \
     && if grep -Fq 'func upgradeLegacyDatabase' /src-export/backend/internal/bootstrap/upgrade_tool_bootstrap.go \
@@ -29,6 +31,7 @@ RUN apk add --no-cache ca-certificates git \
          printf '%s\n' false > /upstream-has-v2-upgrader; \
        fi
 
+# Frontend build with the pinned Vite Plus toolchain.
 FROM --platform=$BUILDPLATFORM ${VITE_PLUS_IMAGE} AS frontend-builder
 ENV CI=true
 WORKDIR /app
@@ -52,9 +55,9 @@ RUN --mount=type=cache,target=/app/frontend/node_modules/.vite,uid=1000,gid=1000
     --mount=type=cache,target=/app/frontend/.svelte-kit,uid=1000,gid=1000 \
     BUILD_OUTPUT_PATH=dist vp -C frontend run build
 
+# Backend build with the pinned Go toolchain.
 FROM --platform=$BUILDPLATFORM alpine:3.25 AS backend-builder
 ARG GO_VERSION
-ARG TARGETOS=linux
 ARG TARGETARCH
 ARG TARGETVARIANT
 ARG BUILD_TAGS
@@ -101,9 +104,6 @@ ARG BUILD_REF
 ARG BUILD_REPOSITORY
 ARG BUILD_VERSION
 ARG UPSTREAM_TAG
-ARG UPSTREAM_REF
-ARG UPSTREAM_VERSION
-ARG UPSTREAM_IMAGE_DIGEST
 ARG GO_VERSION
 ARG BUILD_TAGS
 
@@ -129,7 +129,7 @@ ENV PYTHONPATH=/opt/python PYTHONUNBUFFERED=1
 COPY --from=backend-builder /out/pocket-id /app/pocket-id
 COPY --from=upstream-source /upstream-has-v2-upgrader /app/upstream-has-v2-upgrader
 COPY rootfs /
-RUN printf '%s\n' "${UPSTREAM_VERSION}" > /app/upstream-version \
+RUN printf '%s\n' "${UPSTREAM_TAG#v}" > /app/upstream-version \
     && if { [ "${BUILD_ARCH}" = "amd64" ] || [ "${BUILD_ARCH}" = "aarch64" ]; } \
        && [ "$(cat /app/upstream-has-v2-upgrader)" = "true" ]; then \
          printf '%s\n' true > /app/upstream-v2-upgrade-supported; \
@@ -162,9 +162,7 @@ LABEL \
     org.opencontainers.image.revision="${BUILD_REF}" \
     org.opencontainers.image.version="${BUILD_VERSION}" \
     io.pocket-id.upstream.tag="${UPSTREAM_TAG}" \
-    io.pocket-id.upstream.version="${UPSTREAM_VERSION}" \
-    io.pocket-id.upstream.revision="${UPSTREAM_REF}" \
-    io.pocket-id.upstream.image.digest="${UPSTREAM_IMAGE_DIGEST}" \
+    io.pocket-id.upstream.version="${UPSTREAM_TAG}" \
     io.pocket-id.go.version="${GO_VERSION}"
 
 # hass-workflows: copy executable S6 banner hook

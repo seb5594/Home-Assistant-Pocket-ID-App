@@ -143,7 +143,7 @@ fi
 
 # A snapshot is mandatory before a database-changing upgrade. If the check or write fails,
 # do not start Pocket ID against a database that has no verified recovery point.
-CURRENT_VERSION="$(bashio::app.version 2>/dev/null || bashio::addon.version 2>/dev/null || echo '3.0.0-dev.local')"
+CURRENT_VERSION="$(bashio::app.version 2>/dev/null || bashio::addon.version 2>/dev/null || echo '3.0.0-local')"
 VERSION_MARKER="${DATA_DIR}/.last_running_version"
 PREVIOUS_VERSION=""
 if [[ -s "${VERSION_MARKER}" ]]; then

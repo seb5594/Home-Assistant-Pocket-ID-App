@@ -1,6 +1,6 @@
 # Pocket ID Home Assistant App guide
 
-This app is experimental while Pocket ID v3 is still upstream development. Its OCI watcher checks the preferred `ghcr.io/pocket-id/pocket-id:v3` tag and accepts it only when the image version label confirms major version 3. It falls back to `next` otherwise. The selected source commit and image digest are pinned directly in the Dockerfile and recorded in each generated changelog entry. Build arguments and their defaults live in the Dockerfile so there is one build configuration to maintain. The app version alone does not prove which Pocket ID server version is embedded.
+This app tracks the stable Pocket ID `v3.0.0` release. Its OCI watcher checks the preferred `ghcr.io/pocket-id/pocket-id:v3` tag and accepts it only when the image version label confirms major version 3. It falls back to `next` only while a stable v3 image is unavailable. The selected source commit and image digest remain in the watcher state and generated changelog; the Dockerfile uses the corresponding upstream release tag instead of a SHA reference. Build arguments and their defaults live in the Dockerfile so there is one build configuration to maintain. The app version alone does not prove which Pocket ID server version is embedded.
 
 ## Configuration
 
