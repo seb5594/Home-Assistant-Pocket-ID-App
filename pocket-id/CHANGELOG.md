@@ -1,5 +1,44 @@
 # Changelog
 
+## 3.0.0-20261214 (2026-12-14 09:00 UTC)
+
+- Upstream image: ghcr.io/pocket-id/pocket-id:v3 (3.1.0)
+- Image digest: sha256:89d9e93bd17d938421e803efa8b36053586718e261dcb4417be010abb823d958
+- Source: [399466bdc8e6](https://github.com/pocket-id/pocket-id/commit/399466bdc8e650a54f1b2078f0394a4e401ba765)
+
+### Upstream commits
+- [6614cd7](https://github.com/pocket-id/pocket-id/commit/6614cd7f0fb8db307b5da7d2714b05b10c4df29e) docs: update Screenshots in README (@stonith404)
+- [6c2b9a1](https://github.com/pocket-id/pocket-id/commit/6c2b9a1b3a8decba7a0a3493a208421c0dc23b2a) ci: publish the UI package from a GitHub-hosted runner (@stonith404)
+- [fa9988f](https://github.com/pocket-id/pocket-id/commit/fa9988f95d0ef17e46b9c12d17bdfd75c75e2199) chore(deps): bump voidzero-dev/vite-plus from 1.8.0 to 1.10.0 in /docker in the all-dependencies group across 1 directory (#1975) (@dependabot[bot])
+- [4906404](https://github.com/pocket-id/pocket-id/commit/4906404e7ddbf417bf6e4b63a7869013faa4bf32) chore(deps): bump the all-dependencies group in /backend with 8 updates (#1974) (@dependabot[bot])
+- [813240f](https://github.com/pocket-id/pocket-id/commit/813240f40055b580cf11a7c0bb35876b78c693d8) chore(deps): bump the all-dependencies group with 3 updates (#1973) (@dependabot[bot])
+- [6fabc1d](https://github.com/pocket-id/pocket-id/commit/6fabc1d10404e9533f146727b08824d789ebda1e) chore(deps): bump the all-dependencies group with 17 updates (#1976) (@dependabot[bot])
+- [5f5beca](https://github.com/pocket-id/pocket-id/commit/5f5becaa5b4ce6e3c5af5724fa5ace0d9728109a) fix: explain that an unpacked upgrade tool must be the original .gz file (@stonith404)
+- [bf2237d](https://github.com/pocket-id/pocket-id/commit/bf2237df525990c8d2a43da03721cbcd22aba38e) fix: scale small tile corners with the corner radius setting (@stonith404)
+- [96497d2](https://github.com/pocket-id/pocket-id/commit/96497d20472480043f99ae945414a0362cab35ee) feat: let people dismiss the backup passkey reminder and environment notices (@stonith404)
+- [77378d3](https://github.com/pocket-id/pocket-id/commit/77378d314ad93f4d4eace1230dbd5fcfe93c7f4c) feat: fold several banners into one line that opens into the list (@stonith404)
+- [9ed63af](https://github.com/pocket-id/pocket-id/commit/9ed63af60dbd0fa645aa3c0cf88f4a9ddc94e3df) fix: give upgrade tool errors a hint that matches the failure (@stonith404)
+- [3885cd8](https://github.com/pocket-id/pocket-id/commit/3885cd8180ec50ab9c0658f997bf1491e31301f3) fix: show clients that only have a dark logo on My apps (@stonith404)
+- [f14c997](https://github.com/pocket-id/pocket-id/commit/f14c9977325fe12ea5ffb14197c3e96eeee0ee0e) chore: upgrade francis to 0.4.0 (#1993) (@ItalyPaleAle)
+- [1f349e7](https://github.com/pocket-id/pocket-id/commit/1f349e71437ec5a3b8e4bf7c0a4924c3e05a679d) fix: fall back to display name or username in the My apps greeting (#1986) (@n624-dev)
+- [06e9693](https://github.com/pocket-id/pocket-id/commit/06e96937a0f5fb3910d0e175fc8dbe3092825963) feat: set application images from a URL (@stonith404)
+- [2a33e42](https://github.com/pocket-id/pocket-id/commit/2a33e42e2539f32da86bb0f9f178b255d528951d) fix(frontend): remove trailing ellipses from button and action labels (#1995) (@kmendell)
+- [7bd9810](https://github.com/pocket-id/pocket-id/commit/7bd98107f29547ed8ce1b05ee6a17f5b8658f6f1) fix: passkey registration fails in Firefox on macOS (@stonith404)
+- [5aa9a9d](https://github.com/pocket-id/pocket-id/commit/5aa9a9de50e0dd505f0cf14365d769f78fc70563) fix: focus the primary action on every sign-in step (@stonith404)
+- [7940224](https://github.com/pocket-id/pocket-id/commit/79402249c6963c76ca557993179355eca66128c1) fix: accept punycode and internationalized email addresses (@stonith404)
+- [b490610](https://github.com/pocket-id/pocket-id/commit/b490610d27d1519ff33466ac422908a0e48e94ed) fix: show Active in the users table status column for active users (@stonith404)
+- [9bb90b3](https://github.com/pocket-id/pocket-id/commit/9bb90b31c1176333d4c4ed3ac9fab86adc4f69a1) fix: shrink a long application name to fit instead of truncating it (@stonith404)
+- [74132e7](https://github.com/pocket-id/pocket-id/commit/74132e7b286daa496abcfeb34ecada78356fa327) fix: keep custom range date inputs inside the date filter popover on iOS (#1981) (@MartinReisinger)
+- [c2e871e](https://github.com/pocket-id/pocket-id/commit/c2e871efa7e3d3c885162fd41e7b7f5a50e9fc67) feat: make the pinned apps and launch URL hints on My apps dismissible (@stonith404)
+- [34b8ba1](https://github.com/pocket-id/pocket-id/commit/34b8ba17fb72efc43a81449dc4c2001f9eb2c5b3) fix: hide the MCP server menu item when API keys and CIMD are disabled (@stonith404)
+- [69a3775](https://github.com/pocket-id/pocket-id/commit/69a37756a4886fedc7f349bf5aa3950aaae5a601) feat: add a client_groups scope and claim source for the groups a client allows (@stonith404)
+- [e871973](https://github.com/pocket-id/pocket-id/commit/e871973cc82888d5181b6b66ec7353e3e57670d0) feat: set application images and the title font from files with environment variables (@stonith404)
+- [8d81716](https://github.com/pocket-id/pocket-id/commit/8d817162019db7e7d4dd11e2957f49872e56a773) feat: add passkey-endpoints JSON (#1950) (@michaelbeaumont)
+- [2ad5a27](https://github.com/pocket-id/pocket-id/commit/2ad5a27443d0a44383786dc07f1e7b2c8fae5bef) chore(translations): update translations via Crowdin (@pocket-id-bot[bot])
+- [399466b](https://github.com/pocket-id/pocket-id/commit/399466bdc8e650a54f1b2078f0394a4e401ba765) release: 3.1.0 (@pocket-id-bot[bot])
+
+Migration and upgrade safeguards are maintained by this Home Assistant app.
+
 ## 3.0.0-20261211 (2026-12-11)
 
 - Track the stable Pocket ID `v3.0.0` release.
