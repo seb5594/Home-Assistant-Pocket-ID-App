@@ -21,6 +21,7 @@ VERSION_PATTERN = re.compile(
     r"(?:(?P<channel>dev)\.)?(?P<date>\d{8})(?:\.(?P<build>\d+))?$"
 )
 SHA_PATTERN = re.compile(r"^[0-9a-f]{40}$")
+SEMVER_PATTERN = re.compile(r"(?<!\d)(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$")
 MANIFEST_ACCEPT = ", ".join((
     "application/vnd.oci.image.index.v1+json",
     "application/vnd.docker.distribution.manifest.list.v2+json",
@@ -35,11 +36,33 @@ def berlin_date(now: dt.datetime | None = None) -> dt.date:
     return (now or dt.datetime.now(timezone)).astimezone(timezone).date()
 
 
-def compute_next_version(current_version: str, today: dt.date | None = None, major: str = "3") -> str:
+def semver_base(version: str) -> str:
+    """Return the stable X.Y.Z part of a version label, if present."""
+    match = SEMVER_PATTERN.search(version.removeprefix("v").strip())
+    return ".".join(match.groups()) if match else ""
+
+
+def compute_next_version(current_version: str, today: dt.date | None = None, major: str = "3",
+                        upstream_version: str = "") -> str:
+    """Return the next HA app version for today's verified upstream build.
+
+    The app version keeps the upstream ``MAJOR.MINOR.PATCH`` and adds the
+    date/build suffix used by the watcher.  Older versions of this function
+    hard-coded ``3.0.0`` and therefore published a Pocket ID 3.1.0 image as
+    another 3.0.0 app, which Home Assistant correctly refused as an update.
+    Development/fallback image labels may not be SemVer releases; in that
+    case the configured major-series version is retained.
+    """
     today = today or berlin_date()
-    base = f"{major}.0.0-{today:%Y%m%d}"
+    base_version = f"{major}.0.0"
+    upstream_base = semver_base(upstream_version)
+    if upstream_base and upstream_base.split(".", 1)[0] == major:
+        base_version = upstream_base
+    base = f"{base_version}-{today:%Y%m%d}"
     match = VERSION_PATTERN.fullmatch(current_version.strip())
-    if not match or match.group("major") != major or match.group("date") != today.strftime("%Y%m%d"):
+    if (not match or match.group("major") != major
+            or f"{match.group('major')}.{match.group('minor')}.{match.group('patch')}" != base_version
+            or match.group("date") != today.strftime("%Y%m%d")):
         return base
     build = match.group("build")
     # Migrate the former development spelling without creating a needless
@@ -240,8 +263,12 @@ def prepare_update(config_path: Path, changelog_path: Path, state_path: Path,
     config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
     state = json.loads(state_path.read_text(encoding="utf-8")) if state_path.exists() else {}
     current_version = str(config["version"])
+    upstream_base = semver_base(image_info.get("version", ""))
+    expected_base = upstream_base if upstream_base.startswith("3.") else "3.0.0"
+    current_base = current_version.split("-", 1)[0]
     same_source = (state.get("last_image_digest") == image_info["digest"]
-                   and state.get("last_commit_sha") == image_info["revision"])
+                   and state.get("last_commit_sha") == image_info["revision"]
+                   and current_base == expected_base)
     current_release = release_exists(repository, current_version, token)
     changed = force or not same_source
     needs_build = changed or not current_release
@@ -272,9 +299,11 @@ def prepare_update(config_path: Path, changelog_path: Path, state_path: Path,
         return {"changed": "false", "needs_build": "true", "new_version": current_version}
 
     if current_release:
-        new_version = compute_next_version(current_version, today)
+        new_version = compute_next_version(current_version, today,
+                                           upstream_version=image_info.get("version", ""))
     elif state.get("last_image_digest") and current_version == state.get("last_version"):
-        new_version = compute_next_version(current_version, today)
+        new_version = compute_next_version(current_version, today,
+                                           upstream_version=image_info.get("version", ""))
     else:
         new_version = current_version
 
@@ -288,6 +317,12 @@ def prepare_update(config_path: Path, changelog_path: Path, state_path: Path,
     config["version"] = new_version
     config["name"] = f"Pocket ID ({source_tag})"
     config_path.write_text(yaml.safe_dump(config, sort_keys=False, allow_unicode=True), encoding="utf-8")
+    project_path = config_path.parent.parent / "project.json"
+    if project_path.exists():
+        project = json.loads(project_path.read_text(encoding="utf-8"))
+        if project.get("display_name") != config["name"]:
+            project["display_name"] = config["name"]
+            atomic_json(project_path, project)
     prepend_changelog(changelog_path, entry)
     state.update({"upstream_repo": upstream_repo, "upstream_image": image_info["image"],
                   "last_commit_sha": image_info["revision"], "last_image_digest": image_info["digest"],

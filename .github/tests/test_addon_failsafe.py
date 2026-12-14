@@ -216,8 +216,8 @@ def test_manifest_options_translations_arches_and_official_pngs():
     config = yaml.safe_load((APP / "config.yaml").read_text(encoding="utf-8"))
     expected = {"amd64", "aarch64", "armv7", "armhf", "i386"}
     assert config["stage"] == "stable"
-    assert config["name"] == "Pocket ID (v3.0.0)"
-    assert config["version"] == "3.0.0-20261211"
+    assert config["name"] == "Pocket ID (v3.1.0)"
+    assert config["version"] == "3.1.0-20261214"
     assert config["image"] == "ghcr.io/seb5594/hass-pocket-id-app"
     assert not config.get("hassio_api", False)
     assert set(config["options"]) == {
@@ -279,7 +279,7 @@ def test_manifest_options_translations_arches_and_official_pngs():
     assert 'INGRESS_PORT="5594"' in proxy_service
     assert "--upstream-port \"${UPSTREAM_PORT}\"" in proxy_service
     assert "TARGETARCH" in dockerfile and "TARGETVARIANT" in dockerfile
-    assert "ARG UPSTREAM_TAG=v3.0.0" in dockerfile
+    assert "ARG UPSTREAM_TAG=v3.1.0" in dockerfile
     assert "UPSTREAM_IMAGE_DIGEST" not in dockerfile
     assert "UPSTREAM_REF" not in dockerfile
     assert "@sha256:" not in dockerfile
@@ -326,6 +326,20 @@ def test_daily_semver_uses_berlin_day_and_second_build_suffix():
     assert watcher.compute_next_version("3.0.0-20261207.1", next_day) == "3.0.0-20261208"
     utc = dt.datetime(2026, 12, 7, 23, 30, tzinfo=dt.timezone.utc)
     assert watcher.berlin_date(utc) == next_day
+
+
+def test_daily_semver_tracks_new_upstream_minor_release():
+    today = dt.date(2026, 12, 14)
+    assert watcher.compute_next_version(
+        "3.0.0-20261214", today, upstream_version="v3.1.0"
+    ) == "3.1.0-20261214"
+    assert watcher.compute_next_version(
+        "3.1.0-20261214", today, upstream_version="3.1.0"
+    ) == "3.1.0-20261214.1"
+    # A non-release fallback label must stay in the configured v3 series.
+    assert watcher.compute_next_version(
+        "3.0.0-20261214", today, upstream_version="v2.19.2-next"
+    ) == "3.0.0-20261214.1"
 
 
 def test_changelog_summarizes_source_commits_and_replaces_same_version(tmp_path: Path):
@@ -1469,3 +1483,39 @@ def test_upstream_update_pins_image_and_retries_failed_release_without_version_d
                                       "pocket-id/pocket-id", "seb5594/Home-Assistant-Pocket-ID-App",
                                       today=dt.date(2026, 12, 7))
     assert released["new_version"] == "3.0.0-20261207.1"
+
+
+def test_upstream_update_repairs_stale_same_digest_version_after_minor_release(tmp_path: Path, monkeypatch):
+    config_path = tmp_path / "pocket-id" / "config.yaml"
+    config_path.parent.mkdir()
+    config_path.write_text(
+        "name: Pocket ID (v3.1.0)\nslug: pocket-id\nversion: 3.0.0-20261214\nstage: stable\n",
+        encoding="utf-8",
+    )
+    dockerfile = config_path.parent / "Dockerfile"
+    dockerfile.write_text(
+        "ARG BUILD_VERSION=3.0.0-20261214\nARG UPSTREAM_TAG=v3.1.0\n",
+        encoding="utf-8",
+    )
+    changelog_path = config_path.parent / "CHANGELOG.md"
+    changelog_path.write_text("# Changelog\n", encoding="utf-8")
+    state_path = tmp_path / ".github" / "upstream_state.json"
+    revision, digest = "a" * 40, "sha256:" + "b" * 64
+    state_path.parent.mkdir()
+    state_path.write_text(json.dumps({
+        "last_commit_sha": revision,
+        "last_image_digest": digest,
+        "last_version": "3.0.0-20261214",
+    }), encoding="utf-8")
+    info = {"image": "ghcr.io/pocket-id/pocket-id:v3", "digest": digest,
+            "version": "v3.1.0", "revision": revision, "major": "3", "source_tag": "v3.1.0"}
+    monkeypatch.setattr(watcher, "release_exists", lambda *args: True)
+    monkeypatch.setattr(watcher, "upstream_commits", lambda *args: [])
+    result = watcher.prepare_update(
+        config_path, changelog_path, state_path, info,
+        "pocket-id/pocket-id", "seb5594/Home-Assistant-Pocket-ID-App",
+        today=dt.date(2026, 12, 14),
+    )
+    assert result["new_version"] == "3.1.0-20261214"
+    assert yaml.safe_load(config_path.read_text())["version"] == "3.1.0-20261214"
+    assert "ARG BUILD_VERSION=3.1.0-20261214" in dockerfile.read_text()

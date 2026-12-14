@@ -1,14 +1,14 @@
 <!-- header:begin (generated from project metadata) -->
 <h1 align="center">
-  <img src="https://raw.githubusercontent.com/seb5594/Home-Assistant-Pocket-ID-App/main/pocket-id/logo.png" alt="Pocket ID (v3.0.0)" width="160" height="160">
+  <img src="https://raw.githubusercontent.com/seb5594/Home-Assistant-Pocket-ID-App/main/pocket-id/logo.png" alt="Pocket ID (v3.1.0)" width="160" height="160">
   <br>
-  Pocket ID (v3.0.0)
+  Pocket ID (v3.1.0)
 </h1>
 
 <p align="center">
   <a href="https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fseb5594%2FHome-Assistant-Pocket-ID-App"><img src="https://img.shields.io/static/v1?label=Home%20Assistant&amp;message=Add%20app%20repository&amp;color=18BCF2&amp;logo=homeassistant&amp;logoColor=white&amp;style=for-the-badge" alt="Home Assistant" height="28"></a>
   <img src="https://img.shields.io/static/v1?label=home%20assistant&amp;message=%E2%89%A5%202026.12.0&amp;color=1877A5&amp;style=for-the-badge" alt="home assistant" height="28"><br>
-  <a href="https://github.com/seb5594/Home-Assistant-Pocket-ID-App/releases/tag/v3.0.0-20261211"><img src="https://img.shields.io/static/v1?label=app%20version&amp;message=3.0.0-20261211&amp;color=1877A5&amp;style=for-the-badge" alt="app version" height="28"></a>
+  <a href="https://github.com/seb5594/Home-Assistant-Pocket-ID-App/releases/tag/v3.1.0-20261214"><img src="https://img.shields.io/static/v1?label=app%20version&amp;message=3.1.0-20261214&amp;color=1877A5&amp;style=for-the-badge" alt="app version" height="28"></a>
   <img src="https://img.shields.io/static/v1?label=image%20pulls&amp;message=343&amp;color=1877A5&amp;style=for-the-badge" alt="image pulls" height="28"><br>
   <img src="https://img.shields.io/static/v1?label=stage&amp;message=stable&amp;color=2F855A&amp;style=flat" alt="stage" height="20">
   <img src="https://img.shields.io/static/v1?label=arch%20%26%20size&amp;message=amd64%2097.8%20%C2%B7%20aarch64%2093.8%20%C2%B7%20armv7%2092.1%20%C2%B7%20armhf%2093.5%20%C2%B7%20i386%2095.9%20MiB&amp;color=157F71&amp;style=flat" alt="arch &amp; size" height="20">
@@ -22,7 +22,7 @@
 </p>
 <!-- header:end -->
 
-This Home Assistant app builds Pocket ID v3.0.0 from its upstream release tag on Sebastian's Alpine Home Assistant base image. It supports amd64, aarch64, armv7, armhf and i386, runs Pocket ID as a non-root user, and keeps app data in the Supervisor-managed config mount.
+This Home Assistant app builds Pocket ID v3.1.0 from its upstream release tag on Sebastian's Alpine Home Assistant base image. It supports amd64, aarch64, armv7, armhf and i386, runs Pocket ID as a non-root user, and keeps app data in the Supervisor-managed config mount.
 
 The watcher checks ghcr.io/pocket-id/pocket-id:v3 hourly. When a new stable upstream release or image digest appears, it updates the release tag, changelog, and app build automatically. It uses `next` only as a temporary fallback when the stable v3 image is unavailable. The app includes the v2 Supervisor backup importer and blocks older server builds from opening newer legacy databases.
 

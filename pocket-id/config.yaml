@@ -1,7 +1,7 @@
 name: Pocket ID (v3.1.0)
-version: 3.0.0-20261214
+version: 3.1.0-20261214
 slug: pocket-id
-description: Home Assistant app for Pocket ID v3.0.0 with rootless execution, complete
+description: Home Assistant app for Pocket ID v3.1.0 with rootless execution, complete
   upstream environment configuration, and a non-destructive Supervisor backup importer
   for the legacy v2 add-on.
 url: https://github.com/seb5594/Home-Assistant-Pocket-ID-App
