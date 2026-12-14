@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.1.0-20261214 (2026-12-14 16:11 UTC)
+
+- Upstream image: ghcr.io/pocket-id/pocket-id:v3 (3.1.0)
+- Image digest: sha256:89d9e93bd17d938421e803efa8b36053586718e261dcb4417be010abb823d958
+- Source: [399466bdc8e6](https://github.com/pocket-id/pocket-id/commit/399466bdc8e650a54f1b2078f0394a4e401ba765)
+
+### Upstream commits
+- Image/source baseline update; no additional upstream commits were reported.
+
+Migration and upgrade safeguards are maintained by this Home Assistant app.
+
 ## 3.0.0-20261214 (2026-12-14 09:00 UTC)
 
 - Upstream image: ghcr.io/pocket-id/pocket-id:v3 (3.1.0)

@@ -8,7 +8,7 @@ ARG VITE_PLUS_IMAGE=ghcr.io/voidzero-dev/vite-plus:1.10.0
 ARG GO_VERSION=1.27.5
 
 # Release metadata is updated by the upstream watcher and hass-workflows.
-ARG BUILD_VERSION=3.0.0-20261214
+ARG BUILD_VERSION=3.1.0-20261214
 ARG UPSTREAM_TAG=v3.1.0
 ARG BUILD_TAGS=
 
