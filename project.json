@@ -1,6 +1,6 @@
 {
   "name": "pocket-id",
-  "display_name": "Pocket ID (v3.1.0)",
+  "display_name": "Pocket ID (v3.2.0)",
   "repository": "seb5594/Home-Assistant-Pocket-ID-App",
   "upstream_repo": "pocket-id/pocket-id",
   "upstream_branch": "main",
