@@ -118,126 +118,32 @@ INGRESS_COMPAT_SCRIPT = r"""(() => {
 FOOTER_SNIPPET_HTML = """
 <!-- seb5594 Pocket ID Home Assistant App Footer Injection -->
 <style id="seb5594-ha-footer-style">
-  #seb5594-ha-footer {
-    width: 100%;
-    text-align: center;
-    padding: 1.25rem 1rem 1.75rem 1rem;
-    margin-top: 2rem;
-    font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    font-size: 0.85rem;
-    line-height: 1.6;
-    color: rgba(148, 163, 184, 0.95);
-    border-top: 1px solid rgba(148, 163, 184, 0.16);
-    position: relative;
-    z-index: 40;
-  }
-  #seb5594-ha-footer a.seb5594-link {
-    color: #818cf8;
-    text-decoration: none;
-    font-weight: 500;
-    transition: color 0.15s ease;
-  }
-  #seb5594-ha-footer a.seb5594-link:hover {
-    color: #a5b4fc;
-    text-decoration: underline;
-  }
-  #seb5594-ha-footer .seb5594-support-row {
-    margin: 0.65rem 0;
-  }
-  #seb5594-ha-footer a.seb5594-support-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.4rem;
-    padding: 0.45rem 1.05rem;
-    border-radius: 9999px;
-    background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
-    color: #ffffff !important;
-    font-weight: 600;
-    font-size: 0.84rem;
-    text-decoration: none !important;
-    box-shadow: 0 4px 14px rgba(79, 70, 229, 0.35);
-    transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
-  }
-  #seb5594-ha-footer a.seb5594-support-btn:hover {
-    transform: translateY(-1px);
-    filter: brightness(1.08);
-    box-shadow: 0 6px 18px rgba(79, 70, 229, 0.48);
-  }
-  #seb5594-ha-footer .seb5594-meta-line {
-    margin-top: 0.2rem;
-    font-size: 0.8rem;
-    opacity: 0.92;
-  }
+  #seb5594-ha-footer { width:100%; text-align:center; padding:1.25rem 1rem 1.75rem; margin-top:2rem; font-family:ui-sans-serif,system-ui,sans-serif; font-size:.85rem; line-height:1.6; color:rgba(148,163,184,.95); border-top:1px solid rgba(148,163,184,.16); position:relative; z-index:40; }
+  #seb5594-ha-footer .seb5594-actions, #seb5594-ha-footer .seb5594-attribution { display:flex; flex-wrap:wrap; justify-content:center; gap:.65rem 1rem; }
+  #seb5594-ha-footer .seb5594-attribution { margin-top:.75rem; }
+  #seb5594-ha-footer a { color:inherit; text-decoration:none; }
+  #seb5594-ha-footer a:hover, #seb5594-ha-footer a:focus-visible { text-decoration:underline; }
+  #seb5594-ha-footer .seb5594-button { display:inline-flex; align-items:center; justify-content:center; border:1px solid currentColor; border-radius:9999px; padding:.45rem 1.05rem; }
+  @media (max-width:560px) { #seb5594-ha-footer .seb5594-actions, #seb5594-ha-footer .seb5594-attribution { flex-direction:column; align-items:stretch; } }
 </style>
 <script id="seb5594-ha-footer-script">
 (function() {
   const FOOTER_ID = "seb5594-ha-footer";
-  const FOOTER_MARKUP = `
-    <div id="${FOOTER_ID}" role="contentinfo">
-      <div>
-        Application developed by
-        <a class="seb5594-link" href="https://github.com/seb5594" target="_blank" rel="noopener noreferrer">
-          seb5594 (Sebastian Schmidt)
-        </a>
-      </div>
-      <div class="seb5594-support-row">
-        <a class="seb5594-support-btn" href="https://paypal.me/seb5594" target="_blank" rel="noopener noreferrer">
-          Support my work ☕🍺
-        </a>
-      </div>
-      <div class="seb5594-meta-line">Made with ♥ in Germany 🇩🇪</div>
-      <div class="seb5594-meta-line">
-        <a class="seb5594-link" href="https://github.com/seb5594/Home-Assistant-Hub" target="_blank" rel="noopener noreferrer">
-          Home Assistant App made with ♥ in Germany 🇩🇪
-        </a>
-      </div>
-    </div>
-  `;
+  const FOOTER_MARKUP = [
+    '<div id="' + FOOTER_ID + '" role="contentinfo">',
+    '<div class="seb5594-actions">',
+    '<a class="seb5594-button" href="https://github.com/seb5594/Home-Assistant-Hub" target="_blank" rel="noopener noreferrer">Take a look at my other Home Assistant Projects!</a>',
+    '<a class="seb5594-button" href="https://PayPal.me/seb5594" target="_blank" rel="noopener noreferrer">☕ Support my work 🍺</a>',
+    '</div>',
+    '<div class="seb5594-attribution">',
+    '<a href="https://github.com/seb5594/Home-Assistant-Pocket-ID-App" target="_blank" rel="noopener noreferrer">Application developed by seb5594 (Sebastian Schmidt)</a>',
+    '<a href="https://github.com/seb5594" target="_blank" rel="noopener noreferrer">Made with ❤️‍🔥 in Germany 🇩🇪</a>',
+    '</div>',
+    '</div>'
+  ].join('');
 
-  function mountFooter() {
-    if (!document.body) return;
-    if (document.getElementById(FOOTER_ID)) return;
-
-    // Bevorzugt nach <main> oder innerhalb des Haupt-App-Containers einfügen,
-    // damit Startseite/Login UND Dashboard den Footer sauber zentriert anzeigen.
-    const targetContainer =
-      document.querySelector("main") ||
-      document.querySelector("#svelte") ||
-      document.body;
-
-    const wrapper = document.createElement("div");
-    wrapper.innerHTML = FOOTER_MARKUP.trim();
-    const footerEl = wrapper.firstElementChild;
-    if (footerEl) {
-      if (targetContainer === document.querySelector("main") && targetContainer.parentElement) {
-        targetContainer.parentElement.appendChild(footerEl);
-      } else {
-        targetContainer.appendChild(footerEl);
-      }
-    }
-  }
-
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", mountFooter);
-  } else {
-    mountFooter();
-  }
-
-  // SPA / SvelteKit Navigation überwachen
-  const observer = new MutationObserver(function() {
-    if (!document.getElementById(FOOTER_ID)) {
-      mountFooter();
-    }
-  });
-  observer.observe(document.documentElement, { childList: true, subtree: true });
-})();
-</script>
-"""
-
-
-def inject_footer_into_html(html_bytes: bytes, charset: str = "utf-8") -> bytes:
-    """Injiziert das Footer-Snippet direkt vor </body> (oder ans Ende)."""
+  function mountFooter() {def inject_footer_into_html(html_bytes: bytes, charset: str = "utf-8") -> bytes:
+    """Inject the footer snippet before </body> or append it at the end."""
     try:
         text = html_bytes.decode(charset, errors="replace")
     except LookupError:
