@@ -1,17 +1,9 @@
 #!/usr/bin/env python3
 """
-Leichtgewichtiger Async-Reverse-Proxy mit HTML/JS Footer-Injection für Pocket ID.
-Leitet alle Anfragen (inkl. WebAuthn/Passkey APIs, OIDC, Assets) transparent an
-Pocket ID (127.0.0.1:1411) weiter und injiziert in HTML-Antworten (Startseite/Login
-sowie Admin- & User-Dashboard) zentriert den gewünschten Footer:
-
-  Application developed by seb5594 (Sebastian Schmidt) [Link -> github.com/seb5594]
-  [ Support my work ☕🍺 ] -> https://paypal.me/seb5594
-  Made with ♥ in Germany 🇩🇪
-  Home Assistant App made with ♥ in Germany 🇩🇪 -> https://github.com/seb5594/Home-Assistant-Hub
-
-Funktioniert sowohl bei SSR-HTML als auch bei clientseitigem SvelteKit-Routing
-über einen MutationObserver!
+Lightweight async reverse proxy for Pocket ID with an optional HTML/JS footer fallback.
+It forwards all requests (including WebAuthn/Passkey APIs, OIDC, assets, and dashboards)
+to Pocket ID (127.0.0.1:1411). The fallback injection is disabled by the service because
+the footer is compiled into the upstream Svelte frontend during the image build.
 """
 
 import argparse
@@ -336,7 +328,7 @@ class ProxyHandler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
     def log_message(self, format: str, *args) -> None:  # noqa: A002
-        # Nur Fehler loggen, um HA Supervisor Logs sauber zu halten
+        # Log only errors to keep Home Assistant Supervisor logs clean.
         return
 
     def _forward(self) -> None:
