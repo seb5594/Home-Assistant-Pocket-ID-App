@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.6.0-20270101
+
+- Rebuild on Home Assistant base 3.25-2026.12.0; upstream Pocket ID 3.6.0 is unchanged.
+- Restore valid footer script syntax without changing proxy behavior.
+
 ## 3.6.0-20261231 (2026-12-31 02:47 UTC)
 
 - Upstream image: ghcr.io/pocket-id/pocket-id:v3 (3.6.0)
