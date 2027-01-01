@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # Renovate-managed build inputs.
 # renovate: datasource=docker depName=ghcr.io/seb5594/home-assistant-base
-ARG BUILD_FROM=ghcr.io/seb5594/home-assistant-base:3.25-2026.11.1
+ARG BUILD_FROM=ghcr.io/seb5594/home-assistant-base:3.25-2026.12.0
 # renovate: datasource=docker depName=ghcr.io/voidzero-dev/vite-plus
 ARG VITE_PLUS_IMAGE=ghcr.io/voidzero-dev/vite-plus:1.10.0
 # renovate: datasource=golang-version depName=golang

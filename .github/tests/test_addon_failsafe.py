@@ -264,7 +264,7 @@ def test_manifest_options_translations_arches_and_official_pngs():
     dockerfile = (APP / "Dockerfile").read_text(encoding="utf-8")
     proxy_service = (APP / "rootfs" / "etc" / "s6-overlay" / "s6-rc.d" / "pocket-id-proxy" / "run").read_text(encoding="utf-8")
     assert f"ARG BUILD_VERSION={config['version']}" in dockerfile
-    base_image = "ghcr.io/seb5594/home-assistant-base:3.25-2026.11.1"
+    base_image = "ghcr.io/seb5594/home-assistant-base:3.25-2026.12.0"
     project = json.loads((ROOT / "project.json").read_text(encoding="utf-8"))
     assert project["base_image"] == base_image
     assert set(project["base_images"].values()) == {base_image}
