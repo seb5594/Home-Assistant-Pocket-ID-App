@@ -216,8 +216,10 @@ def test_manifest_options_translations_arches_and_official_pngs():
     config = yaml.safe_load((APP / "config.yaml").read_text(encoding="utf-8"))
     expected = {"amd64", "aarch64", "armv7", "armhf", "i386"}
     assert config["stage"] == "stable"
-    assert config["name"] == "Pocket ID (v3.1.0)"
-    assert config["version"] == "3.1.0-20261214"
+    state = json.loads((ROOT / ".github" / "upstream_state.json").read_text(encoding="utf-8"))
+    project = json.loads((ROOT / "project.json").read_text(encoding="utf-8"))
+    assert config["name"] == project["display_name"] == f"Pocket ID (v{state['last_upstream_version']})"
+    assert config["version"] == state["last_version"]
     assert config["image"] == "ghcr.io/seb5594/hass-pocket-id-app"
     assert not config.get("hassio_api", False)
     assert set(config["options"]) == {
@@ -265,7 +267,6 @@ def test_manifest_options_translations_arches_and_official_pngs():
     proxy_service = (APP / "rootfs" / "etc" / "s6-overlay" / "s6-rc.d" / "pocket-id-proxy" / "run").read_text(encoding="utf-8")
     assert f"ARG BUILD_VERSION={config['version']}" in dockerfile
     base_image = "ghcr.io/seb5594/home-assistant-base:3.25-2026.12.0"
-    project = json.loads((ROOT / "project.json").read_text(encoding="utf-8"))
     assert project["base_image"] == base_image
     assert set(project["base_images"].values()) == {base_image}
     assert base_image in dockerfile
@@ -277,9 +278,11 @@ def test_manifest_options_translations_arches_and_official_pngs():
     assert "src/routes/+page.ts" in dockerfile
     assert "src/lib/utils/redirection-util.ts" in dockerfile
     assert 'INGRESS_PORT="5594"' in proxy_service
+    assert 'INJECT_ENABLED="false"' in proxy_service
+    assert '--inject-footer "${INJECT_ENABLED}"' in proxy_service
     assert "--upstream-port \"${UPSTREAM_PORT}\"" in proxy_service
     assert "TARGETARCH" in dockerfile and "TARGETVARIANT" in dockerfile
-    assert "ARG UPSTREAM_TAG=v3.1.0" in dockerfile
+    assert f"ARG UPSTREAM_TAG=v{state['last_upstream_version']}" in dockerfile
     assert "UPSTREAM_IMAGE_DIGEST" not in dockerfile
     assert "UPSTREAM_REF" not in dockerfile
     assert "@sha256:" not in dockerfile
@@ -1158,11 +1161,21 @@ def test_footer_patch_is_idempotent_and_fails_closed_when_upstream_layout_change
     subprocess.run(["node", str(patcher), str(layout), str(footer), str(component)], check=True)
     content = layout.read_text(encoding="utf-8")
     assert content.count("import BrandFooter") == 1 and content.count("<BrandFooter />") == 1 and component.is_file()
-    assert "Support my work ☕🍺" in component.read_text(encoding="utf-8")
+    assert "☕ Support my work 🍺" in component.read_text(encoding="utf-8")
     layout.write_text("<script>changed</script>\n{@render children()}\n", encoding="utf-8")
     failed = subprocess.run(["node", str(patcher), str(layout), str(footer), str(component)],
                             check=False, capture_output=True, text=True)
     assert failed.returncode != 0
+
+
+def test_optional_footer_fallback_injects_complete_script_once():
+    html = b"<html><body></body></html>"
+    result = proxy.inject_footer_into_html(html)
+    assert result.count(b'id="seb5594-ha-footer-script"') == 1
+    assert b"function mountFooter() {" in result
+    assert b"observer.observe(document.documentElement" in result
+    assert b"</script>" in result
+    assert proxy.inject_footer_into_html(result) == result
 
 
 def test_ingress_frontend_base_patch_is_idempotent_and_fails_closed(tmp_path: Path):
@@ -1338,6 +1351,7 @@ def test_ingress_proxy_serves_rebased_page_compat_script_redirects_and_scoped_co
         output = body.decode()
         response_headers = {name.lower(): value for name, value in headers}
         assert status == 200 and f'<base href="{prefix}/">' in output
+        assert "seb5594-ha-footer-script" not in output
         assert f'src="{prefix}/_app/app.js"' in output
         assert upstream.forwarded_prefix_headers == (None, None)
         assert response_headers["vary"] == "X-Forwarded-Prefix, X-Ingress-Path"

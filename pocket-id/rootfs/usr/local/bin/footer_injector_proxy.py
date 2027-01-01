@@ -134,7 +134,48 @@ FOOTER_SNIPPET_HTML = """
     '</div>'
   ].join('');
 
-  function mountFooter() {def inject_footer_into_html(html_bytes: bytes, charset: str = "utf-8") -> bytes:
+  function mountFooter() {
+    if (!document.body) return;
+    if (document.getElementById(FOOTER_ID)) return;
+
+    // Bevorzugt nach <main> oder innerhalb des Haupt-App-Containers einfügen,
+    // damit Startseite/Login UND Dashboard den Footer sauber zentriert anzeigen.
+    const targetContainer =
+      document.querySelector("main") ||
+      document.querySelector("#svelte") ||
+      document.body;
+
+    const wrapper = document.createElement("div");
+    wrapper.innerHTML = FOOTER_MARKUP.trim();
+    const footerEl = wrapper.firstElementChild;
+    if (footerEl) {
+      if (targetContainer === document.querySelector("main") && targetContainer.parentElement) {
+        targetContainer.parentElement.appendChild(footerEl);
+      } else {
+        targetContainer.appendChild(footerEl);
+      }
+    }
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", mountFooter);
+  } else {
+    mountFooter();
+  }
+
+  // SPA / SvelteKit Navigation überwachen
+  const observer = new MutationObserver(function() {
+    if (!document.getElementById(FOOTER_ID)) {
+      mountFooter();
+    }
+  });
+  observer.observe(document.documentElement, { childList: true, subtree: true });
+})();
+</script>
+"""
+
+
+def inject_footer_into_html(html_bytes: bytes, charset: str = "utf-8") -> bytes:
     """Inject the footer snippet before </body> or append it at the end."""
     try:
         text = html_bytes.decode(charset, errors="replace")
